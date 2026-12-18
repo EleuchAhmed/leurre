@@ -1,0 +1,72 @@
+// Command leurre is the single Leurre binary (D2). It exposes the daemon,
+// the agent hook, the scanner, the drills and the status subcommands.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/spf13/cobra"
+)
+
+// version is set at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
+// errNotImplemented is returned by subcommands that do not exist yet.
+var errNotImplemented = errors.New("not implemented yet")
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil {
+		fmt.Fprintln(os.Stderr, "leurre:", err)
+		stop()
+		os.Exit(1)
+	}
+}
+
+// run builds the command tree and executes it with the given arguments.
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	root := newRootCmd()
+	root.SetArgs(args)
+	root.SetOut(stdout)
+	root.SetErr(stderr)
+	if err := root.ExecuteContext(ctx); err != nil {
+		return fmt.Errorf("run: %w", err)
+	}
+	return nil
+}
+
+func newRootCmd() *cobra.Command {
+	root := &cobra.Command{
+		Use:           "leurre",
+		Short:         "Measure, trap and block secret leaks by the AI agents on this machine",
+		Version:       version,
+		SilenceUsage:  true,
+		SilenceErrors: true,
+	}
+	root.AddCommand(
+		stubCmd("daemon", "Run the Leurre user daemon"),
+		stubCmd("hook", "Agent hook entry point: leurre hook <agent> <event>"),
+		stubCmd("scan", "Map the weighted leak paths of the installed AI agents"),
+		stubCmd("drill", "Run a dry-run injection drill (v1)"),
+		stubCmd("status", "Show daemon, hooks and traps status"),
+	)
+	return root
+}
+
+func stubCmd(use, short string) *cobra.Command {
+	return &cobra.Command{
+		Use:   use,
+		Short: short,
+		RunE: func(*cobra.Command, []string) error {
+			return fmt.Errorf("%s: %w", use, errNotImplemented)
+		},
+	}
+}

@@ -1,0 +1,29 @@
+# Build output
+/bin/
+/dist/
+/leurre
+
+# Test and coverage artifacts
+*.test
+*.out
+coverage.*
+/testdata/fuzz-corpus-local/
+
+# Local databases and keys (never commit)
+*.db
+*.db-wal
+*.db-shm
+*.key
+
+# Secrets (never commit)
+.env
+.env.*
+
+# Editor / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Personal Claude Code settings (shared settings live in .claude/settings.json)
+.claude/settings.local.json

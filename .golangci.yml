@@ -1,0 +1,91 @@
+# golangci-lint v2 configuration for Leurre.
+# Enforces several CLAUDE.md non-negotiable rules mechanically:
+#   rule 3 (no HTTP server)       -> forbidigo
+#   rule 6 (hostile content)      -> depguard: no os/exec or net in collectors
+#   rule 9 (allowed dependencies) -> depguard strict allowlist
+# Keep the depguard allowlist in sync with the "List of allowed dependencies"
+# table in docs/DECISIONS.md: scripts/check-deps.sh verifies it.
+version: "2"
+
+run:
+  go: "1.25"
+  tests: true
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - contextcheck
+    - depguard
+    - errorlint
+    - forbidigo
+    - gosec
+    - noctx
+  settings:
+    depguard:
+      rules:
+        allowed-modules:
+          list-mode: strict
+          files:
+            - $all
+          allow:
+            - $gostd
+            - github.com/EleuchAhmed/leurre
+            # BEGIN allowed-deps (generated from docs/DECISIONS.md; checked by scripts/check-deps.sh)
+            - github.com/hanwen/go-fuse/v2
+            - modernc.org/sqlite
+            - golang.org/x/crypto
+            - github.com/zalando/go-keyring
+            - github.com/tailscale/hujson
+            - github.com/pelletier/go-toml/v2
+            - go.yaml.in/yaml/v4
+            - github.com/spf13/cobra
+            - golang.org/x/sys
+            # END allowed-deps
+        hostile-content-readers:
+          files:
+            - "**/internal/collectors/**"
+            - "**/internal/definitions/**"
+          deny:
+            - pkg: os/exec
+              desc: "rule 6: content read from configs is never executed"
+            - pkg: net
+              desc: "rule 5/6: collectors never touch the network"
+            - pkg: net/http
+              desc: "rule 5/6: collectors never touch the network"
+    forbidigo:
+      analyze-types: true
+      forbid:
+        # `pkg` scopes each pattern to the real import path, so e.g. go-fuse's
+        # Server.Serve is not affected. Building an http.Server is itself banned,
+        # which also covers its methods.
+        - pattern: ^http\.(ListenAndServe|ListenAndServeTLS|Serve|ServeTLS)$
+          pkg: ^net/http$
+          msg: "rule 3 / D3: no HTTP server, not even local. Use the Unix socket in internal/ipc."
+        - pattern: ^http\.Server$
+          pkg: ^net/http$
+          msg: "rule 3 / D3: no HTTP server, not even local. Use the Unix socket in internal/ipc."
+        - pattern: ^httptest\.New(TLS|Unstarted)?Server$
+          pkg: ^net/http/httptest$
+          msg: "rule 3: no HTTP server outside tests."
+        - pattern: ^(fmt\.Print.*|print|println)$
+          msg: "write to an io.Writer passed in (cmd) or use the report package; never print raw content (rules 1-2)."
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - forbidigo
+          - gosec
+
+issues:
+  # Report every linter's finding, even on the same line, so a rule violation
+  # (forbidigo, depguard) is never hidden behind another finding.
+  uniq-by-line: false
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+formatters:
+  enable:
+    - gofmt
