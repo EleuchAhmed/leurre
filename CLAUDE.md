@@ -7,7 +7,7 @@ Leurre is an open-source security tool, written in Go, that measures how easily 
 | Need | File |
 |---|---|
 | What we are building and why | `docs/DESIGN.md` |
-| Justified technical choices (D1 to D22) and allowed dependencies | `docs/DECISIONS.md` |
+| Justified technical choices (D1 to D23) and allowed dependencies | `docs/DECISIONS.md` |
 | Threats, countermeasures, test scenarios | `docs/THREAT_MODEL.md` |
 | v0 milestones, order and acceptance criteria | `docs/ROADMAP_V0.md` |
 | Public overview | `README.md` |

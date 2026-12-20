@@ -17,7 +17,7 @@ This is the "How to work" section of `CLAUDE.md` as a procedure. Other skills do
 - The `.claude/rules/*.md` files whose paths match the packages you will touch.
 - The existing code of those packages and of their callers. Search for helpers before writing new ones.
 - If a third-party agent behavior is needed and not in "Verifications performed": `/verify-agent-behavior` first.
-- If a decision is wrong, impossible, or missing (a choice D1–D22 do not cover): `/new-decision`. Never silently work around one. A new dependency always goes through `/new-decision` **and** the user.
+- If a decision is wrong, impossible, or missing (a choice D1–D23 do not cover): `/new-decision`. Never silently work around one. A new dependency always goes through `/new-decision` **and** the user.
 
 ## 3. Plan
 Write a short plan: the acceptance criteria of the milestone, then steps that each end in something verifiable (a passing test). Keep each step small enough for one Conventional Commit. For a large milestone, confirm the plan with the user before coding.

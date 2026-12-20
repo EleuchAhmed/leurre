@@ -270,6 +270,28 @@ Any new dependency must be justified in an entry in this file.
 - A full `scripts/check.sh` pass records a hash of the working tree (`scripts/tree-hash.py`, stored in `.git/`). Committing code requires that hash to match, so the "done" gate is checked rather than remembered.
 - The guard is a seat belt against mistakes, not a sandbox: an obfuscated command, or a script that hides what it does, can still pass.
 
+## D23 — Details of trap-value matching
+
+**Context.** Implementing D5 (`internal/match`) raised points it leaves open: text shared by all credentials, nested encodings, hostile input, and cost. D5 stays valid; this entry completes it.
+
+**Decision.**
+- Only windows made entirely of **visible ASCII characters** are fingerprinted and searched. A trap value without such a window is refused.
+- **Boilerplate** (vendor prefix, PEM header) is declared with the trap, and the windows inside it are not registered.
+- Encodings are decoded up to **3 levels** deep, at every alignment, across line breaks.
+- All decoded data together is limited to 16 times the input plus 64 KiB. Beyond that, the result is marked **incomplete**, and the caller must treat the input as unanalyzed, never as clean.
+- Reversal: fingerprints of the reversed windows are stored too, instead of hashing a reversed copy of the input. Reversed input is still decoded.
+
+**Reasons.**
+- Credentials contain no spaces or binary data. Skipping those windows avoids most of the work on ordinary text.
+- Some vendor prefixes are longer than 12 characters: without the boilerplate rule, every real key of that vendor would raise a critical alert (L6).
+- Without a limit, nested encodings would let an attacker stall the daemon (L14).
+
+**Measured** (December 20, 2026, development machine, one core per call): 200-byte command 0.03 ms; 64 KiB of source code 2 ms; 64 KiB of dense base64 or hexadecimal 28 to 38 ms. D5's "a few microseconds per call" was too optimistic.
+
+**Rejected alternatives.** A fast non-HMAC filter before the HMAC: it would keep a second, weaker derivative of the trap values in memory (rule 2) for a gain the 200 ms budget does not need.
+
+**Consequences.** Cost grows with size: about 1 MiB of dense data would exceed the hook budget, so the hook must bound what it sends (M3). A trap value split by spaces or line breaks into pieces shorter than 12 characters is not detected (R3).
+
 ---
 
 ## Verifications performed (December 18, 2026)

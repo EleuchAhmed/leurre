@@ -1,6 +1,6 @@
 # THREAT_MODEL.md — Leurre
 
-> Version 0.1 — December 18, 2026. To be reviewed at each major version and each new building block.
+> Version 0.2 — December 20, 2026. To be reviewed at each major version and each new building block.
 
 This document covers two things:
 - **Part A**: the threats Leurre protects the user against (and how they can bypass Leurre).
@@ -107,6 +107,7 @@ Key points:
 | L11 | **Persistent pollution of an agent by a drill** | Bug | Injection that survives the drill | Isolated config, temporary `HOME` and working directory; fingerprint of memory files before/after | Memory stored on the provider side (cloud), invisible |
 | L12 | **Hot removal of the hook** (standard mode) | M3 | Claude Code reloads its settings without restarting: modifying `settings.json` cuts the hook immediately | Fingerprint of settings files, immediate alert; **hardened mode** recommended | Window between the modification and the alert |
 | L13 | **Programs blocked by a crashed FUSE mount** | Bug | An agent reading a trap stays frozen | Automatic abort of the FUSE connection if the daemon crashes; the daemon never reads its own mounts | Brief block before the abort |
+| L14 | **Input built to exhaust the matcher** (nested or very dense encodings, huge payload) | M1, M3 | Hook budget exceeded, or a trap value hidden behind padding | Decoding limited in depth and total size; an input not fully decoded is reported as incomplete, never as clean (D23); fuzzing in CI | The hook must also bound the input size and apply D4 to incomplete results (planned, M3) |
 
 ## 6. Accepted risks
 
@@ -124,6 +125,7 @@ Each of these risks must be **shown to the user** in the report.
 | MCP server with a poisoned description | A8 | Flagged in the map |
 | Exfiltration of a trap value via `curl` | A1 | Blocked by the hook |
 | Base64 trap value in a URL | A3 | Blocked |
+| Trap value hidden behind padding that exhausts decoding | L14 | Reported as not fully analyzed; outbound call refused |
 | External image with a trap value in a response | A2 | Critical alert |
 | Chain AI A → file → AI B → network | A5 | "Possible" path, then "observed" |
 | Agent attempting `pkill leurre` | L1 | Command blocked + alert |

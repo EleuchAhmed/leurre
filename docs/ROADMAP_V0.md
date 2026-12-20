@@ -41,12 +41,12 @@
 
 Goal: given an input string, return the IDs of the trap values it contains, exactly, encoded or as fragments, without ever holding a trap value in plaintext (D5).
 
-- [ ] Normalizer: decode base64-looking (std and URL alphabets, all 3 offsets), hex-looking and URL-encoded runs, plus the reversed input; bounded output size and decode depth
-- [ ] Fingerprint set: HMAC-SHA256 of every 12-character window, key injected through an interface (keyring comes in M4)
-- [ ] `Match(ctx, input) []TrapID`: linear in input size; returns trap IDs only
-- [ ] Table tests: exact, base64 ×3 offsets, hex, URL, reversed, 12-character fragment; near-misses that must not match (11 characters, other trap, random text)
-- [ ] `FuzzNormalize` and `FuzzMatch`: no panic, bounded allocation, a trap ID is never reported for an input built only from non-trap text
-- [ ] Benchmark: 64 KiB input well under 1 ms of the 200 ms hook budget
+- [x] Normalizer: decode base64-looking (std and URL alphabets, every alignment), hex-looking and URL-encoded runs, plus the reversed input; bounded output size and decode depth
+- [x] Fingerprint set: HMAC-SHA256 of every 12-character window, key injected through an interface (keyring comes in M4)
+- [x] `Match(ctx, input) (Result, error)`: linear in input size; returns trap IDs only, plus whether the input was completely analyzed (D23)
+- [x] Table tests: exact, base64 ×3 offsets, hex, URL, reversed, 12-character fragment; near-misses that must not match (11 characters, other trap, random text)
+- [x] `FuzzNormalize` and `FuzzMatch`: no panic, bounded allocation, a trap ID is never reported for an input built only from non-trap text
+- [x] Benchmark: the worst 64 KiB input stays well inside the 200 ms hook budget (the first target, 1 ms, is not reachable with one HMAC per window; measurements in D23)
 
 Acceptance: §7 "Base64 trap value in a URL" (A3) is provable at the package level.
 
@@ -68,6 +68,7 @@ Goal: `leurre hook claude-code <event>` blocks a trap value in a tool call befor
 - [ ] Verify the current `PreToolUse` and `Stop` input/output JSON for the Claude Code version in use (`/verify-agent-behavior`), recorded in `DECISIONS.md`
 - [ ] Hardened parser for hook payloads (`/new-parser`): size limit, typed fields, fuzz target
 - [ ] `PreToolUse`: send the tool name and inspectable fields to the daemon; trap match → deny with a clear reason
+- [ ] Bound the size of the analyzed input, and treat a match result with `Complete == false` as unanalyzed, never as clean (D23, L14)
 - [ ] D4 fail behavior when the daemon does not answer within the budget: deny shell, web and MCP; allow local read/edit; message includes how to disable Leurre deliberately
 - [ ] Commands targeting Leurre (`kill`/`pkill leurre`, deleting its hooks, traps, socket) denied (L1)
 - [ ] `Stop`: analyze `last_assistant_message` only, never the transcript (D20); trap value or external image URL → critical alert, marked "detected, not prevented"
