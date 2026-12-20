@@ -29,11 +29,13 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 - `type`: `feat`, `fix`, `test`, `docs`, `refactor`, `perf`, `build`, `ci`, `chore`.
 - `scope`: the package (`match`, `ipc`, `hook`, `traps`…), `claude` for `.claude/`, `deps`, `lab`, or nothing for repo-wide docs.
-- Never put a secret, a trap value, or a path to a real secret store in a message (the Bash guard denies messages that name `~/.ssh` and similar; rephrase).
+- Never put a secret, a trap value, or a path to a real secret store in a message (say "SSH key directory", not the path).
 - Use a heredoc for multi-line messages: `git commit -F- <<'EOF' … EOF`.
 
 ## 4. After
-- The `guard_bash.py` commit gate scans staged content for real-looking secrets. If it denies, fix the cause (marker on a fake fixture, or remove a possibly real value and tell the user). **Never bypass it.**
+- `guard_bash.py` checks every commit. If it denies, fix the cause and **never bypass it**:
+  - real-looking secret → marker on a fake fixture, or remove a possibly real value and tell the user;
+  - gate not passed on this code → run the full `scripts/check.sh` (not `--quick`) and edit nothing before committing. One pass covers several commits, as long as no file changes in between.
 - Never `--no-verify`, never `--amend` a commit you did not just create, never rewrite pushed history.
 - **Do not push** unless the user asks; never force-push `main`.
 

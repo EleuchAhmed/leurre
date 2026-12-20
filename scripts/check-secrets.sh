@@ -47,6 +47,7 @@ if [[ "${1:-}" == "--staged" ]]; then
   exit 0
 fi
 
+[[ "${1:-}" == "--" ]] && shift
 if [[ $# -gt 0 ]]; then
   files=("$@")
 elif git rev-parse --is-inside-work-tree >/dev/null 2>&1; then

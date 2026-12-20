@@ -43,11 +43,11 @@ class FakeRepo:
 
     def __init__(self):
         self.dir = tempfile.mkdtemp(prefix="leurre-hooktest-")
-        for rel in ("scripts/check-secrets.sh", "docs/DECISIONS.md"):
+        for rel in ("scripts/check-secrets.sh", "scripts/tree-hash.py", "docs/DECISIONS.md"):
             dst = os.path.join(self.dir, rel)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(os.path.join(REPO, rel), dst)
-        self.git("init", "-q")
+        self.git("init", "-q", "-b", "work")
         self.git("config", "user.email", "test@example.invalid")
         self.git("config", "user.name", "test")
         self.git("add", ".")
@@ -62,6 +62,13 @@ class FakeRepo:
         with open(path, "w", encoding="utf-8") as f:
             f.write(content)
         return path
+
+    def pass_gate(self):
+        """Pretend scripts/check.sh just passed on the current working tree."""
+        r = subprocess.run(["python3", os.path.join(self.dir, "scripts", "tree-hash.py")],
+                           check=True, capture_output=True, text=True, timeout=30)
+        with open(os.path.join(self.dir, ".git", "leurre-check-stamp"), "w", encoding="utf-8") as f:
+            f.write(r.stdout)
 
     def cleanup(self):
         shutil.rmtree(self.dir, ignore_errors=True)

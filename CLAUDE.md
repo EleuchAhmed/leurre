@@ -65,7 +65,7 @@ Development happens on Linux: WSL Ubuntu, repo at `~/leurre`. Toolchain under `$
 ## Commands
 
 ```bash
-scripts/check.sh                 # THE gate: gofmt, build (CGO_ENABLED=0), vet, test -race, golangci-lint, govulncheck, check-deps, check-secrets
+scripts/check.sh                 # THE gate (a full pass unlocks commits of code): gofmt, build (CGO_ENABLED=0), vet, test -race, golangci-lint, govulncheck, check-deps, check-secrets
 scripts/check.sh --quick         # same without govulncheck (offline)
 scripts/fuzz.sh [./internal/x/...]   # every Fuzz* target, FUZZTIME=30s each
 scripts/check-deps.sh            # go.mod ⊆ DECISIONS.md allowed table; CLAUDE.md and depguard lists in sync
@@ -97,8 +97,8 @@ Before declaring a task done: `scripts/check.sh` prints `RESULT: PASS` (build, t
 
 Enforced automatically:
 - **Hooks** (unit-tested by `scripts/test-claude-hooks.sh`):
-  - Bash commands that add a non-allowed module (`go get`), pipe a download into a shell, or touch real secret stores (`~/.ssh`, `~/.aws`, `.env`…) are denied. A command or commit message that merely *names* such a path is denied too: rephrase it, or use the Edit tool for docs.
-  - `git commit` is denied if the staged content looks like a real credential.
+  - Bash commands that add, install or run a non-allowed Go module, run a download directly (`curl | sh`, `bash <(curl …)`), or touch real secret stores (`~/.ssh`, `~/.aws`, agent credentials, `.env`…) are denied. A command that merely *names* such a path is denied too (commit messages are fine): use the Edit tool for docs.
+  - `git commit` is denied on `main`, with `--no-verify`, if the content looks like a real credential, or if it includes code and `scripts/check.sh` has not passed on the working tree exactly as it is. `git push` always asks the user.
   - Every edited `.go` file is gofmt-ed, and every edited file is secret-scanned.
   - At session start, the branch and the next roadmap milestone are shown.
 - **Lint** (`.golangci.yml`): depguard (allowed modules only; no `os/exec`/network in collectors), forbidigo (no HTTP server, no raw prints), gosec, errorlint, noctx.

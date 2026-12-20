@@ -12,6 +12,10 @@ export CGO_ENABLED=0
 quick=0
 [[ "${1:-}" == "--quick" ]] && quick=1
 
+# Remember which code is being checked, for the commit guard (see tree-hash.py).
+stamp="$(git rev-parse --git-path leurre-check-stamp 2>/dev/null || true)"
+tree="$(scripts/tree-hash.py 2>/dev/null || true)"
+
 results=()
 status=0
 logdir="$(mktemp -d)"
@@ -59,5 +63,12 @@ if [[ $status -ne 0 ]]; then
   echo "RESULT: FAIL"
 else
   echo "RESULT: PASS"
+  if [[ $quick -eq 0 && -n "$stamp" && -n "$tree" ]]; then
+    if [[ "$(scripts/tree-hash.py)" == "$tree" ]]; then
+      echo "$tree" > "$stamp"
+    else
+      echo "note: files changed during the run; commits stay blocked until the gate is rerun"
+    fi
+  fi
 fi
 exit $status

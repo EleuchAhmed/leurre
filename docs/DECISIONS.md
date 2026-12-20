@@ -265,6 +265,11 @@ Any new dependency must be justified in an entry in this file.
 - The hooks are unit-tested (`scripts/test-claude-hooks.sh`, run by `check.sh` and CI).
 - Like `security-guidance`, `claude-security` sends code to an Anthropic model: development only, never part of Leurre's runtime.
 
+**Addendum (December 20, 2026, no change of meaning).**
+- The Bash guard parses commands instead of matching raw text. It also covers process and command substitution, `go install`/`go run`/`-replace` of a non-allowed module, agent credential files, Windows home directories under `/mnt`, and `git add … && git commit` in one command.
+- A full `scripts/check.sh` pass records a hash of the working tree (`scripts/tree-hash.py`, stored in `.git/`). Committing code requires that hash to match, so the "done" gate is checked rather than remembered.
+- The guard is a seat belt against mistakes, not a sandbox: an obfuscated command, or a script that hides what it does, can still pass.
+
 ---
 
 ## Verifications performed (December 18, 2026)
