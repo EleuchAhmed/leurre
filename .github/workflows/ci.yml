@@ -35,6 +35,8 @@ jobs:
         run: scripts/check-deps.sh
       - name: check-secrets
         run: scripts/check-secrets.sh
+      - name: claude-hooks
+        run: scripts/test-claude-hooks.sh
 
   lint:
     runs-on: ubuntu-latest

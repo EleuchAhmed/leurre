@@ -256,6 +256,15 @@ Any new dependency must be justified in an entry in this file.
 
 **Consequences.** The Windows copy of the repository (`Desktop\Leurre`) is no longer used. `security-guidance` sends diffs to an Anthropic model for review: acceptable for development (Claude Code already sees the code), but it is development tooling only and never part of Leurre's runtime (rule 5 is unaffected).
 
+**Addendum (December 18, 2026, no change of meaning).**
+- The tooling now also includes:
+  - the official plugins `pr-review-toolkit` and `claude-security`;
+  - hooks that secret-scan every edited file and the staged content before `git commit`, plus a session-start orientation hook;
+  - the workflow skills `/implement`, `/review-change`, `/commit` and `/security-audit`;
+  - `docs/ROADMAP_V0.md`.
+- The hooks are unit-tested (`scripts/test-claude-hooks.sh`, run by `check.sh` and CI).
+- Like `security-guidance`, `claude-security` sends code to an Anthropic model: development only, never part of Leurre's runtime.
+
 ---
 
 ## Verifications performed (December 18, 2026)

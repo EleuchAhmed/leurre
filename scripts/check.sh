@@ -51,6 +51,7 @@ if [[ $quick -eq 0 ]]; then
 fi
 step "check-deps"     scripts/check-deps.sh
 step "check-secrets"  scripts/check-secrets.sh
+step "claude-hooks"   scripts/test-claude-hooks.sh
 
 echo "==== check summary ===="
 printf '%s\n' "${results[@]}"

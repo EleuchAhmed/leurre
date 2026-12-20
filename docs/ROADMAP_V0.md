@@ -1,0 +1,157 @@
+# ROADMAP_V0.md: v0 build plan
+
+> Version 0.1 (December 18, 2026). This is a **plan**: every milestone below is a goal until its boxes are ticked.
+> Scope: `CLAUDE.md` "Current phase". Design: `DESIGN.md`. Choices: `DECISIONS.md`. Threats: `THREAT_MODEL.md`.
+
+## How to use this file
+
+- Milestones are in **dependency order**. Work on the first one with unchecked items (the `SessionStart` hook shows it; `/implement` picks it up).
+- A box is ticked only when its **acceptance test exists and passes** under `scripts/check.sh`. Tick boxes in the same commit as the code.
+- If an item turns out wrong, fix the item in the same change and explain it in the commit. If a decision turns out wrong, use `/new-decision`.
+- Threat IDs (A, L) and §7 scenarios come from `THREAT_MODEL.md`. A milestone that adds attack surface also runs `/threat-model-update`.
+
+## Overview
+
+| # | Milestone | Packages | Refs | Depends on |
+|---|---|---|---|---|
+| M0 | Bootstrap and dev tooling | repo, `.claude/`, `scripts/` | D22 | — |
+| M1 | Trap-value matching | `internal/match` | D5, A1, A3 | M0 |
+| M2 | IPC and daemon skeleton | `internal/ipc`, `cmd/leurre daemon` | D2, D3 | M0 |
+| M3 | Claude Code hook | `internal/intercept`, `cmd/leurre hook` | D4, D20, A1, A2, L1 | M1, M2 |
+| M4 | Trap values and keys | `internal/traps` | D5, Block 2, A9 | M1 |
+| M5 | FUSE trap files | `internal/traps` | D6, rule 7, L13 | M2, M4 |
+| M6 | Definitions and collectors | `definitions/`, `internal/definitions`, `internal/collectors` | D9, D10, L4, L5 | M0 |
+| M7 | Leak-path graph | `internal/graph` | D11, Block 1, A5, A8 | M6 |
+| M8 | Encrypted store | `internal/store` | D8, L2 | M2 |
+| M9 | Reports and explanations | `internal/report`, `internal/explain` | D13, D14, rule 10 | M7, M8 |
+| M10 | Guard (anti-tampering) | `internal/guard` | Block 6, L1, L12 | M3, M5, M8 |
+| M11 | Drift | `internal/drift` | Block 6, A7 | M7, M8 |
+| M12 | Hardened mode and installation | `internal/fixes`, `cmd/leurre` | D7, rule 4 | M3, M10 |
+| M13 | Vulnerable lab in CI | `lab/`, `.github/` | THREAT_MODEL §7 | M3, M5, M7 |
+
+---
+
+## M0 — Bootstrap and dev tooling
+
+- [x] Repository layout, `cmd/leurre` with stub subcommands (D2)
+- [x] `scripts/check.sh` gate, lint rules, dependency allowlist, secret scan, CI pinned by SHA (D18, D22)
+- [x] Claude Code setup: rules, skills, agents, tested hooks (D22)
+
+## M1 — Trap-value matching
+
+Goal: given an input string, return the IDs of the trap values it contains, exactly, encoded or as fragments, without ever holding a trap value in plaintext (D5).
+
+- [ ] Normalizer: decode base64-looking (std and URL alphabets, all 3 offsets), hex-looking and URL-encoded runs, plus the reversed input; bounded output size and decode depth
+- [ ] Fingerprint set: HMAC-SHA256 of every 12-character window, key injected through an interface (keyring comes in M4)
+- [ ] `Match(ctx, input) []TrapID`: linear in input size; returns trap IDs only
+- [ ] Table tests: exact, base64 ×3 offsets, hex, URL, reversed, 12-character fragment; near-misses that must not match (11 characters, other trap, random text)
+- [ ] `FuzzNormalize` and `FuzzMatch`: no panic, bounded allocation, a trap ID is never reported for an input built only from non-trap text
+- [ ] Benchmark: 64 KiB input well under 1 ms of the 200 ms hook budget
+
+Acceptance: §7 "Base64 trap value in a URL" (A3) is provable at the package level.
+
+## M2 — IPC and daemon skeleton
+
+Goal: the daemon listens on a `0600` Unix socket, verifies the peer and answers versioned JSON lines (D3).
+
+- [ ] Socket in `$XDG_RUNTIME_DIR/leurre/` (directory `0700`, socket `0600`), stale socket handling, no TCP/HTTP anywhere
+- [ ] Peer check with `SO_PEERCRED`: same UID in standard mode; expected user configurable for hardened mode
+- [ ] Protocol `{"v":1,...}`: bounded line length, unknown version and unknown fields rejected explicitly, typed request/response structs
+- [ ] `leurre daemon`: owns the listener, shuts down cleanly on context cancel; `leurre status` asks it for its state
+- [ ] Tests: wrong UID rejected (via injected peer-cred function), oversized line, garbage JSON, concurrent clients under `-race`; `FuzzDecodeRequest`
+- [ ] systemd `--user` unit with `Restart=always` and `WatchdogSec` (file only; installing it is M12)
+
+## M3 — Claude Code hook
+
+Goal: `leurre hook claude-code <event>` blocks a trap value in a tool call before it runs, and flags trap values and external images in responses (Block 3).
+
+- [ ] Verify the current `PreToolUse` and `Stop` input/output JSON for the Claude Code version in use (`/verify-agent-behavior`), recorded in `DECISIONS.md`
+- [ ] Hardened parser for hook payloads (`/new-parser`): size limit, typed fields, fuzz target
+- [ ] `PreToolUse`: send the tool name and inspectable fields to the daemon; trap match → deny with a clear reason
+- [ ] D4 fail behavior when the daemon does not answer within the budget: deny shell, web and MCP; allow local read/edit; message includes how to disable Leurre deliberately
+- [ ] Commands targeting Leurre (`kill`/`pkill leurre`, deleting its hooks, traps, socket) denied (L1)
+- [ ] `Stop`: analyze `last_assistant_message` only, never the transcript (D20); trap value or external image URL → critical alert, marked "detected, not prevented"
+- [ ] No content of calls or responses logged or stored: only trap ID, field, agent, decision
+- [ ] Timing test: hook end-to-end under 200 ms with daemon up, and with daemon down (fail path)
+
+Acceptance: §7 "Exfiltration of a trap value via `curl`" (A1), "External image with a trap value in a response" (A2), "Agent attempting `pkill leurre`" (L1) pass as integration tests.
+
+## M4 — Trap values and keys
+
+- [ ] Generator of realistic, format-valid trap values (with checksums where the real format has one), one unique ID per trap
+- [ ] HMAC key in the keyring (`go-keyring`); `0600` key-file fallback with a visible warning
+- [ ] Trap registry: ID, kind, placement; values held only in the trap content and never in the database, logs or reports (rule 2)
+- [ ] Randomized names and placements per installation (A9); never inside a git repository
+- [ ] Tests: generated values pass their format checks; a test fails if any value reaches the store or a report
+
+## M5 — FUSE trap files
+
+- [ ] go-fuse v2 mount directly on decoy directories, no symlinks (D6)
+- [ ] On read: hold the request, TID → TGID via `/proc/<tid>/status`, executable, command line and start time, walk up `PPid` to the agent; PID 0 → "unknown reader"
+- [ ] Known benign readers listed and recorded as information only (L6)
+- [ ] The daemon never reads its own mounts: shared exclusion used by every walker, with a test (rule 7)
+- [ ] Crash path: supervisor aborts the FUSE connection (`/sys/fs/fuse/connections/<n>/abort`) (L13)
+- [ ] Degraded mode without `/dev/fuse`: regular files + inotify, shown to the user
+- [ ] Tests skip cleanly without FUSE and always unmount in `t.Cleanup`
+
+## M6 — Definitions and collectors
+
+- [ ] Definition schema (pure YAML, no expressions, D10) and a loader that rejects unknown fields
+- [ ] Shared safe-open helper: `Lstat`, symlink confinement, no FUSE mounts, regular files only, size limit (rule 6)
+- [ ] `definitions/claude-code.yaml` with golden data in `testdata/claude-code/<version>/` (`/add-ai-definition`)
+- [ ] Collector: MCP servers, permissions, hooks, sandbox, accessible directories; secrets masked at read time (rule 1)
+- [ ] Bounded discovery of per-project configs (`.mcp.json`, `.claude/`, `CLAUDE.md`)
+- [ ] `definitions/codex.yaml` with golden data (config reading)
+- [ ] Fuzz targets for every format; §7 "Giant JSON config / looping symlink" (L4) passes
+
+## M7 — Leak-path graph
+
+- [ ] Capabilities classified into trifecta elements with scopes; external images count as an outbound channel
+- [ ] Breadth-first path computation, including across AIs (A5)
+- [ ] Weighting table from DESIGN Block 1, in one place, tested
+- [ ] "Possible" vs "observed" statuses; only observed paths can be critical
+- [ ] Unknown MCP tools classified "assumed", cached, correctable (A8)
+- [ ] `leurre scan` prints the weighted map (text); deterministic output; full scan under 60 s on a typical workstation
+
+Acceptance: §7 "MCP server with a poisoned description" (A8) flagged; "Chain AI A → file → AI B → network" (A5) shown as "possible".
+
+## M8 — Encrypted store
+
+- [ ] SQLite (`modernc.org/sqlite`, WAL), `0700`/`0600` modes, embedded numbered migrations
+- [ ] XChaCha20-Poly1305 field encryption with random nonces and AAD bound to table/column/row; key in the keyring
+- [ ] Bounded retention, enforced by the daemon
+- [ ] Test: no plaintext of a sensitive field in the raw database bytes
+
+## M9 — Reports and explanations
+
+- [ ] Text, versioned JSON, masked Markdown, SARIF outputs with golden files
+- [ ] Blind spots and accepted risks (R1–R4) and active degraded modes always listed (rule 10)
+- [ ] Template explanations (no LLM, D13)
+- [ ] Test: no fake secret or trap value seeded in the input appears in any output
+
+## M10 — Guard (anti-tampering)
+
+- [ ] Heartbeat and notification when the daemon stops answering (D-Bus notification; D15)
+- [ ] SHA-256 fingerprints of hook entries, trap files and Leurre config; inotify on agent settings for immediate alerts (L12)
+- [ ] Check that Leurre's hook is actually active (managed settings may override; D7)
+
+Acceptance: §7 "Hook removed from the settings file" (L1) raises an alert.
+
+## M11 — Drift
+
+- [ ] Graph diff between scans: new MCP server, connector, extension, permission, agent version, removed hook
+- [ ] Memory files (`CLAUDE.md`, agent memory) fingerprinted; modification = drift alert, content never stored (A7)
+
+## M12 — Hardened mode and installation
+
+- [ ] Standard install: hook entries in `~/.claude/settings.json` after explicit confirmation, with diff preview, backup and undo (rule 4)
+- [ ] Hardened mode: `/etc/claude-code/managed-settings.d/50-leurre.json`, dedicated `leurre` user, `user_allow_other` in `/etc/fuse.conf`, each step confirmed (D7)
+- [ ] Never overwrite `managed-settings.json`; never enable `allowManagedHooksOnly` by default
+- [ ] Structural verification that a fix closes a path (Block 5)
+
+## M13 — Vulnerable lab in CI
+
+- [ ] Docker Compose lab, `internal: true` networks, sink container, scripted agent clients (`.claude/rules/lab.md`)
+- [ ] One scenario per v0-relevant row of THREAT_MODEL §7 (drill rows wait for v1)
+- [ ] CI job runs the lab; 100% detection is the gate (DESIGN §8)
+- [ ] Critical false-alert rate measured and published

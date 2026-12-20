@@ -9,6 +9,7 @@ Leurre is an open-source security tool, written in Go, that measures how easily 
 | What we are building and why | `docs/DESIGN.md` |
 | Justified technical choices (D1 to D22) and allowed dependencies | `docs/DECISIONS.md` |
 | Threats, countermeasures, test scenarios | `docs/THREAT_MODEL.md` |
+| v0 milestones, order and acceptance criteria | `docs/ROADMAP_V0.md` |
 | Public overview | `README.md` |
 
 Read the section of `docs/DESIGN.md` and the decisions in `docs/DECISIONS.md` that relate to your task **before** planning.
@@ -68,7 +69,8 @@ scripts/check.sh                 # THE gate: gofmt, build (CGO_ENABLED=0), vet, 
 scripts/check.sh --quick         # same without govulncheck (offline)
 scripts/fuzz.sh [./internal/x/...]   # every Fuzz* target, FUZZTIME=30s each
 scripts/check-deps.sh            # go.mod ⊆ DECISIONS.md allowed table; CLAUDE.md and depguard lists in sync
-scripts/check-secrets.sh         # no real-looking credentials; fake fixtures carry `leurre:fake-secret`
+scripts/check-secrets.sh         # no real-looking credentials; fake fixtures carry `leurre:fake-secret` (--staged: index only)
+scripts/test-claude-hooks.sh     # unit tests of .claude/hooks/ (part of check.sh)
 go test -race ./internal/match/...   # single package while iterating
 ```
 
@@ -94,20 +96,30 @@ Before declaring a task done: `scripts/check.sh` prints `RESULT: PASS` (build, t
 ## Claude tooling (`.claude/`)
 
 Enforced automatically:
-- **Hooks**: Bash commands that add a non-allowed module (`go get`), pipe a download into a shell, or touch real secret stores (`~/.ssh`, `~/.aws`, `.env`…) are denied. Every edited `.go` file is gofmt-ed.
+- **Hooks** (unit-tested by `scripts/test-claude-hooks.sh`):
+  - Bash commands that add a non-allowed module (`go get`), pipe a download into a shell, or touch real secret stores (`~/.ssh`, `~/.aws`, `.env`…) are denied. A command or commit message that merely *names* such a path is denied too: rephrase it, or use the Edit tool for docs.
+  - `git commit` is denied if the staged content looks like a real credential.
+  - Every edited `.go` file is gofmt-ed, and every edited file is secret-scanned.
+  - At session start, the branch and the next roadmap milestone are shown.
 - **Lint** (`.golangci.yml`): depguard (allowed modules only; no `os/exec`/network in collectors), forbidigo (no HTTP server, no raw prints), gosec, errorlint, noctx.
-- **Rules** (`.claude/rules/*.md`): loaded when you touch matching paths. They cover Go conventions, secrets and traps (D5), the hook hot path (D4), FUSE (D6), parsers (rule 6), definitions (D10) and docs.
+- **Rules** (`.claude/rules/*.md`): loaded when you touch matching paths. They cover:
+  - Go conventions, secrets and traps (D5), the hook hot path (D4), FUSE (D6), parsers (rule 6) and definitions (D10);
+  - store (D8), graph and reports (rule 10), guard/drift/fixes (rule 4), the lab, and docs.
 
 Skills: use them, do not redo their steps by hand.
 
 | Skill | When |
 |---|---|
+| `/implement` | Build a roadmap milestone or v0 feature end to end (it calls the skills below) |
+| `/review-change` | After a change: security, Go and error-handling reviewers in parallel |
 | `/verify` | Before saying any task is done |
+| `/commit` | Small Conventional Commits after `/verify`, never on `main`, never pushed unless asked |
 | `/new-decision` | A decision is wrong, a new choice is needed, or a new dependency is wanted |
 | `/new-parser` | Code starts reading a new format or external input |
 | `/add-ai-definition` | Supporting a new agent or agent version |
 | `/threat-model-update` | A feature adds attack surface |
 | `/verify-agent-behavior` | Claude Code or Codex behavior is uncertain |
+| `/security-audit` | User-invoked deep audit (before a release) with the `claude-security` plugin |
 
 Subagents:
 - `security-reviewer`: after any change in match, traps, intercept, ipc, guard, store, report or collectors.
@@ -115,7 +127,7 @@ Subagents:
 - `test-engineer`: tests, fuzz targets, golden data, lab scenarios.
 - `agent-behavior-researcher`: sourced verdicts on third-party agent behavior.
 
-Plugins (from `claude-plugins-official`): `gopls-lsp` for code intelligence, `security-guidance` for edit warnings and diff/commit review, `claude-md-management` (`/revise-claude-md`) to keep this file accurate.
+Plugins (from `claude-plugins-official`): `gopls-lsp` for code intelligence, `security-guidance` for edit warnings and diff/commit review, `claude-md-management` (`/revise-claude-md`) to keep this file accurate, `pr-review-toolkit` (used by `/review-change`), `claude-security` (used by `/security-audit`).
 
 ## Allowed dependencies (v0)
 

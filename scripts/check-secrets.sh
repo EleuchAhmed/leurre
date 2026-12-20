@@ -5,6 +5,7 @@
 # `leurre:fake-secret` on the same line (in a comment or a YAML/JSON field).
 #
 # Usage: scripts/check-secrets.sh [paths...]   (default: all tracked + untracked, non-ignored files)
+#        scripts/check-secrets.sh --staged     scan the staged (index) version of staged files
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -24,6 +25,28 @@ patterns=(
 )
 regex="$(IFS='|'; echo "${patterns[*]}")"
 
+report() {
+  printf 'check-secrets: possible real secret at %s:%s (add `%s` on the line if it is a fake trap fixture)\n' \
+    "$1" "$2" "$MARKER" >&2
+}
+
+if [[ "${1:-}" == "--staged" ]]; then
+  found=0
+  count=0
+  while IFS= read -r -d '' f; do
+    [[ "$f" == "$SELF" ]] && continue
+    count=$((count + 1))
+    # Scan the blob that will be committed, not the working-tree file.
+    while IFS=: read -r line _; do
+      report "$f" "$line"
+      found=1
+    done < <(git show ":$f" 2>/dev/null | grep -nIE -e "$regex" | grep -vF "$MARKER" || true)
+  done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+  [[ $found -ne 0 ]] && exit 1
+  echo "check-secrets: OK ($count staged files scanned)"
+  exit 0
+fi
+
 if [[ $# -gt 0 ]]; then
   files=("$@")
 elif git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -37,8 +60,7 @@ for f in "${files[@]}"; do
   [[ "$f" == "$SELF" || ! -f "$f" ]] && continue
   # -I skips binary files; print file:line only, never the matched value.
   while IFS=: read -r path line _; do
-    printf 'check-secrets: possible real secret at %s:%s (add `%s` on the line if it is a fake trap fixture)\n' \
-      "$path" "$line" "$MARKER" >&2
+    report "$path" "$line"
     found=1
   done < <(grep -nIHE -e "$regex" -- "$f" | grep -vF "$MARKER" || true)
 done

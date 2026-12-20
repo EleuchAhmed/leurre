@@ -6,7 +6,10 @@ Denies, with a reason Claude can act on:
     "List of allowed dependencies" table of docs/DECISIONS.md (rule 9);
   * piping a download into a shell (`curl ... | sh`), which D17 forbids;
   * commands that touch the developer's real secret stores (~/.ssh, ~/.aws,
-    ...), dogfooding rule 1: real secrets never enter the session.
+    ...), dogfooding rule 1: real secrets never enter the session;
+  * `git commit` when the staged content (or, with -a, the modified tracked
+    files) contains something that looks like a real credential
+    (scripts/check-secrets.sh, rule 1).
 
 Anything else is left to the normal permission flow (no output, exit 0).
 """
@@ -14,11 +17,12 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 
-DECISIONS = os.path.join(
-    os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd()), "docs", "DECISIONS.md"
-)
+PROJECT_DIR = os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd())
+DECISIONS = os.path.join(PROJECT_DIR, "docs", "DECISIONS.md")
+CHECK_SECRETS = os.path.join(PROJECT_DIR, "scripts", "check-secrets.sh")
 
 PIPE_TO_SHELL = re.compile(
     r"\b(curl|wget)\b[^|;&]*\|\s*(sudo\s+(-\S+\s+)*)?(env\s+\S+\s+)*(ba|z|da|k)?sh\b"
@@ -75,6 +79,67 @@ def requested_modules(command):
                         continue
 
 
+def commit_flags(command):
+    """Return None if the command does not run `git commit`, else its arguments."""
+    for segment in re.split(r"&&|\|\||;|\|", command):
+        try:
+            words = shlex.split(segment)
+        except ValueError:
+            words = segment.split()
+        for i in range(len(words) - 1):
+            if words[i] != "git":
+                continue
+            # skip global options such as `git -C dir commit`
+            j = i + 1
+            while j < len(words) and words[j].startswith("-"):
+                j += 2 if words[j] in ("-C", "-c") else 1
+            if j < len(words) and words[j] == "commit":
+                return words[j + 1:]
+    return None
+
+
+# Short options of `git commit` that take a value: the rest of a cluster is that value.
+_COMMIT_VALUE_OPTS = set("mFcCtS")
+
+
+def commits_all(args):
+    """True if the `git commit` arguments include -a/--all (also in a cluster like -am)."""
+    for a in args:
+        if a == "--":
+            break
+        if a in ("-a", "--all"):
+            return True
+        if a.startswith("-") and not a.startswith("--"):
+            for ch in a[1:]:
+                if ch == "a":
+                    return True
+                if ch in _COMMIT_VALUE_OPTS:
+                    break
+    return False
+
+
+def secrets_in_commit(args):
+    """Run check-secrets on what the commit would record; return its findings or ''."""
+    if not os.access(CHECK_SECRETS, os.X_OK):
+        return ""
+    outputs = []
+    runs = [[CHECK_SECRETS, "--staged"]]
+    if commits_all(args):
+        tracked = subprocess.run(["git", "-C", PROJECT_DIR, "diff", "--name-only", "-z"],
+                                 capture_output=True, text=True, timeout=10).stdout
+        files = [os.path.join(PROJECT_DIR, f) for f in tracked.split("\0") if f]
+        if files:
+            runs.append([CHECK_SECRETS, *files])
+    for cmd in runs:
+        try:
+            r = subprocess.run(cmd, cwd=PROJECT_DIR, capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if r.returncode != 0:
+            outputs.append(r.stderr.strip())
+    return "\n".join(o for o in outputs if o)
+
+
 def deny(reason):
     json.dump(
         {
@@ -111,6 +176,15 @@ def main():
     if DOTENV.search(command):
         deny("Leurre rule 1: .env files may hold real secrets and must not be read or written "
              "from the session. Use a fixture under testdata/ marked `leurre:fake-secret`.")
+
+    args = commit_flags(command)
+    if args is not None:
+        findings = secrets_in_commit(args)
+        if findings:
+            deny("Leurre rule 1: the commit would record something that looks like a real credential:\n"
+                 + findings[:2000]
+                 + "\nIf it is a fake fixture, add `leurre:fake-secret` on the line; if it might be real, "
+                 "unstage and remove it and tell the user.")
 
     mods = allowed_modules()
     if mods is None:
