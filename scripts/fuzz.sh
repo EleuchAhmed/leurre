@@ -26,7 +26,8 @@ while read -r pkg; do
     [[ "$target" == Fuzz* ]] || continue
     count=$((count + 1))
     echo "==> $pkg $target ($fuzztime)"
-    if ! go test -run='^$' -fuzz="^${target}\$" -fuzztime="$fuzztime" "$pkg" </dev/null; then
+    # Minimizing one input may take 60s by default, which eats the whole run.
+    if ! go test -run='^$' -fuzz="^${target}\$" -fuzztime="$fuzztime" -fuzzminimizetime=10x "$pkg" </dev/null; then
       failed=$((failed + 1))
     fi
   done <<<"$targets"
