@@ -2,7 +2,7 @@
 # Rule 9: no new dependency without an entry in docs/DECISIONS.md.
 # Source of truth: the "List of allowed dependencies" table in docs/DECISIONS.md.
 # Checks that:
-#   1. every direct requirement in go.mod is in that table;
+#   1. every direct requirement and replacement in go.mod is in that table;
 #   2. the list in CLAUDE.md matches the table;
 #   3. the depguard allowlist in .golangci.yml matches the table.
 set -euo pipefail
@@ -42,6 +42,13 @@ for req in mod.get("Require") or []:
     if req["Path"] not in allowed:
         errors.append(f"go.mod requires {req['Path']}, which is not in the DECISIONS.md allowed table "
                       f"(add a D-entry first: /new-decision)")
+
+# A replace directive can swap an allowed module for another one.
+for rep in mod.get("Replace") or []:
+    new = rep["New"]["Path"]
+    if new not in allowed:
+        errors.append(f"go.mod replaces {rep['Old']['Path']} with {new}, which is not in the DECISIONS.md "
+                      f"allowed table (local paths must not be committed either)")
 
 # 2. CLAUDE.md list
 claude = open("CLAUDE.md", encoding="utf-8").read()
