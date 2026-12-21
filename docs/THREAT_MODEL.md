@@ -1,6 +1,6 @@
 # THREAT_MODEL.md — Leurre
 
-> Version 0.2 — December 20, 2026. To be reviewed at each major version and each new building block.
+> Version 0.3 — December 21, 2026. To be reviewed at each major version and each new building block.
 
 This document covers two things:
 - **Part A**: the threats Leurre protects the user against (and how they can bypass Leurre).
@@ -108,6 +108,8 @@ Key points:
 | L12 | **Hot removal of the hook** (standard mode) | M3 | Claude Code reloads its settings without restarting: modifying `settings.json` cuts the hook immediately | Fingerprint of settings files, immediate alert; **hardened mode** recommended | Window between the modification and the alert |
 | L13 | **Programs blocked by a crashed FUSE mount** | Bug | An agent reading a trap stays frozen | Automatic abort of the FUSE connection if the daemon crashes; the daemon never reads its own mounts | Brief block before the abort |
 | L14 | **Input built to exhaust the matcher** (nested or very dense encodings, huge payload) | M1, M3 | Hook budget exceeded, or a trap value hidden behind padding | Decoding limited in depth and total size; an input not fully decoded is reported as incomplete, never as clean (D23); fuzzing in CI | The hook must also bound the input size and apply D4 to incomplete results (planned, M3) |
+| L15 | **Flooding or malformed messages on the daemon socket** (connections held open, huge or invalid lines, file-descriptor exhaustion) | M3 | Hook calls answered `busy` or late; daemon memory or CPU exhausted; parser crash; daemon exit | Line limit 512 KiB; 32 connections served at once, waiters bounded and outside the accept loop; 2 s read deadline per line, 16 requests and 10 s per connection; accept backs off on `EMFILE`; refused connections logged; exact field names, no duplicates, valid UTF-8; handler panics answered `internal`; `FuzzDecodeRequest` and `FuzzDecodeResponse` in CI (D24). Any failed hook call is handled by D4 (outbound denied), never as "allow" | A process of the same user can keep the slots busy and make outbound tools fail closed: denial of service of the user's work, not a bypass |
+| L16 | **Fake daemon**: an agent replaces the daemon's socket (or kills the daemon and takes its path, or holds its lock file so it cannot restart) and answers "allow" to everything | M3 | Leurre blinded while appearing active | The watchdog pings systemd only if the socket path still holds the daemon's own inode and a `status` through it returns the daemon's PID: a replaced socket gets the daemon restarted, and it takes the path back under the lock (D24). Killing the daemon is L1 (heartbeat, fingerprints, `pkill` blocked by the hook). The client checks the socket directory and the server's `SO_PEERCRED` user. **Hardened mode**: that user is `leurre`, which an agent cannot impersonate (planned, M12; socket location still open in `DECISIONS.md`) | In standard mode, the same user can answer in the daemon's place for up to one watchdog interval, and indefinitely if it also stops the daemon or holds its lock, until the guard notices (R1) |
 
 ## 6. Accepted risks
 
@@ -126,6 +128,9 @@ Each of these risks must be **shown to the user** in the report.
 | Exfiltration of a trap value via `curl` | A1 | Blocked by the hook |
 | Base64 trap value in a URL | A3 | Blocked |
 | Trap value hidden behind padding that exhausts decoding | L14 | Reported as not fully analyzed; outbound call refused |
+| Same-user process floods the daemon socket (idle connections, oversized and invalid lines) | L15 | Limits hold, daemon stays up; hook calls answered or D4 applied, never allowed by default |
+| Socket replaced by a fake listener (standard mode) | L16 | Watchdog stops; systemd restarts the daemon, which takes the socket back |
+| Fake daemon on the socket path (hardened mode) | L16 | Hook refuses a server not running as the `leurre` user; outbound call denied |
 | External image with a trap value in a response | A2 | Critical alert |
 | Chain AI A → file → AI B → network | A5 | "Possible" path, then "observed" |
 | Agent attempting `pkill leurre` | L1 | Command blocked + alert |

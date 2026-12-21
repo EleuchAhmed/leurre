@@ -292,6 +292,44 @@ Any new dependency must be justified in an entry in this file.
 
 **Consequences.** Cost grows with size: about 1 MiB of dense data would exceed the hook budget, so the hook must bound what it sends (M3). A trap value split by spaces or line breaks into pieces shorter than 12 characters is not detected (R3).
 
+## D24 — Details of the daemon socket and protocol
+
+**Context.** Implementing D3 (`internal/ipc`, M2) raised points it leaves open: what happens without `$XDG_RUNTIME_DIR`, how a second daemon or a leftover socket is handled, how much a client may send, how the daemon resists a flood of connections from a process of the same user, and what the systemd watchdog actually proves. D3 stays valid; this entry completes it.
+
+**Decision.**
+- **Location.** Socket `$XDG_RUNTIME_DIR/leurre/leurre.sock`. If the variable is unset or relative, the daemon and its clients **fail with a clear error**; there is no fallback such as `/tmp`. A path longer than the 107 bytes a Unix socket address can hold is refused explicitly.
+- **Directory.** Created with mode `0700`. An existing one is accepted only if `lstat` shows a real directory (not a symlink), owned by the daemon's UID, with mode exactly `0700`.
+- **Single instance.** The daemon holds an exclusive `flock` on `leurre/daemon.lock` for its lifetime. With the lock held, a socket left at the path belongs to a dead daemon and is replaced; any other file type at that path is refused, never deleted.
+- **Socket mode.** `0600`, set right after `listen` (no window: the directory is already `0700`). The socket is removed on clean shutdown.
+- **Peers.** `SO_PEERCRED` UID must be the daemon's own UID or one given with `leurre daemon --allow-uid <uid>` (repeatable, hardened mode). The daemon's own UID is always accepted, because the watchdog pings the socket. A rejected peer gets one `peer_rejected` line and the connection is closed; only its UID and PID are logged.
+- **Protocol.** One JSON object per `\n`-terminated line, at most **512 KiB** including the newline, valid UTF-8. `"v"` is checked first, so another version is answered `unsupported_version` rather than `malformed`. Field names must match exactly (`encoding/json` alone would accept any case) and appear once; unknown fields, trailing data, unknown request types and request IDs longer than 64 characters or outside visible ASCII are rejected. In responses, error codes must be known and every printable field is plain ASCII, so a client never prints escape sequences. Error messages never echo request content. v1 request types: `ping`, `status`.
+- **Client.** `ipc.Call` **requires a context deadline** (an unbounded call could outlive the agent's hook timeout, which fails open). Before sending, it checks the socket directory (owner, mode `0700`, no symlink) and reads the **server's** `SO_PEERCRED`: the daemon must run as the expected user (the caller in standard mode; the `leurre` user in hardened mode, once its socket location is decided). It returns no error **only** when the daemon answered `ok`; a refusal (`busy`, `peer_rejected`, `internal`…) is an error too.
+- **Limits.** At most **32** connections served at once. A connection over the limit waits up to **50 ms** for a slot in its own goroutine (at most 32 such waiters, beyond that `busy` at once), so the accept loop never stalls. Each connection has a **2 s** read deadline per line, at most **16** requests and a total lifetime of **10 s**. Out of file descriptors, the accept loop backs off (5 ms to 1 s) instead of exiting. Refused connections are logged, at most once every 10 s, with their count.
+- **Handler failures.** A panic or an inconsistent response in a request handler is answered `internal`; the daemon keeps running. Logs name the request type and the peer PID, never the content.
+- **Shutdown.** Cancellation closes only the accepting socket; open connections are closed and drained, and only then are the socket file and the instance lock released. `STOPPING=1` is sent when shutdown begins.
+- **systemd.** `Type=notify`: `READY=1` after `listen`. `WATCHDOG=1` is sent every half interval **only after a self-check**: the socket path still holds the inode this daemon bound, and a `status` request through it is answered with this daemon's own PID. A daemon that no longer answers, or whose socket was replaced by another process, stops pinging and is restarted, and the restarted daemon takes the path back under the lock. A `WATCHDOG_USEC` that is set but invalid is logged as an error. The unit file (`packaging/systemd/leurre.service`) also sets `RestrictAddressFamilies=AF_UNIX`: systemd itself forbids the daemon any network socket (rule 5).
+- `golang.org/x/sys` (already allowed) is pinned at **v0.47.0**, the last release that still accepts Go 1.25; later ones require Go 1.26.
+
+**Reasons.**
+- A guessable shared path in `/tmp` can be created first by another user, who would then receive the hook's requests. `$XDG_RUNTIME_DIR` is per-user and `0700` by specification.
+- The ownership and mode check stops a daemon from trusting a directory prepared by someone else; refusing a non-socket file avoids deleting user data on a bad path.
+- A lock, rather than "try to connect, else delete", has no race between two daemons starting together.
+- A process of the same user can always connect: the limits bound how much daemon time it can take (memory per line, connection slots, held connections). The short wait absorbs bursts of hook calls while slots are released.
+- A watchdog fed by a timer alone would prove only that a goroutine runs, not that the hook can be answered, nor that the hook reaches this daemon rather than an impostor (L16).
+- Exact field names, no duplicates and valid UTF-8 guarantee that every reader of a message (matcher, logs, a non-Go client) sees the same values; this matters once M3 sends tool payloads.
+
+**Rejected alternatives.**
+- Fallback to `/tmp/leurre-<uid>`: works without a session, but needs defenses against pre-creation and is never needed under `systemd --user`.
+- Rejecting extra connections immediately: under 64 parallel hook calls, a few got `busy` while slots were being released.
+- Waiting for a slot inside the accept loop: a flood of connections would delay every later hook call by 50 ms each.
+- Abstract Unix socket (no file): not protected by file permissions; any process in the network namespace can connect.
+
+**Consequences.**
+- The hook (M3) must treat any `Call` error ("no runtime directory", "daemon not running", `busy`, wrong server user, timeout) as an unanswered daemon and apply D4.
+- In standard mode every process of the user is an accepted peer, including a manipulated agent. Request types added later (M3, M4) must not let a peer test whether a value is a trap (A9): they return only what the hook needs.
+- Measured (December 21, 2026, development machine): a `status` round trip including the dial takes about 0.15 ms.
+- Hardened mode is not solved by this entry: see "Still open".
+
 ---
 
 ## Verifications performed (December 18, 2026)
@@ -317,3 +355,4 @@ Any new dependency must be justified in an entry in this file.
 - [ ] Verify with a real test that a temporary `HOME` + `CLAUDE_CONFIG_DIR` fully isolate a drill (no real file loaded).
 - [ ] On Windows, verify the precedence of user registry policies (HKCU) versus `managed-settings.json` in hardened mode.
 - [ ] Check the vendors' terms of use for automated drills.
+- [ ] Hardened mode (D7) runs the daemon as a dedicated `leurre` user, but D3/D24 put the socket in that user's `$XDG_RUNTIME_DIR` with mode `0600`: the agent user's hook cannot reach it. Choose a socket location and access rule for hardened mode (for example `/run/leurre/` with a dedicated group, still checked with `SO_PEERCRED`) before M12, in a new decision.

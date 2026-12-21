@@ -54,12 +54,12 @@ Acceptance: §7 "Base64 trap value in a URL" (A3) is provable at the package lev
 
 Goal: the daemon listens on a `0600` Unix socket, verifies the peer and answers versioned JSON lines (D3).
 
-- [ ] Socket in `$XDG_RUNTIME_DIR/leurre/` (directory `0700`, socket `0600`), stale socket handling, no TCP/HTTP anywhere
-- [ ] Peer check with `SO_PEERCRED`: same UID in standard mode; expected user configurable for hardened mode
-- [ ] Protocol `{"v":1,...}`: bounded line length, unknown version and unknown fields rejected explicitly, typed request/response structs
-- [ ] `leurre daemon`: owns the listener, shuts down cleanly on context cancel; `leurre status` asks it for its state
-- [ ] Tests: wrong UID rejected (via injected peer-cred function), oversized line, garbage JSON, concurrent clients under `-race`; `FuzzDecodeRequest`
-- [ ] systemd `--user` unit with `Restart=always` and `WatchdogSec` (file only; installing it is M12)
+- [x] Socket in `$XDG_RUNTIME_DIR/leurre/` (directory `0700`, socket `0600`), stale socket handling, no TCP/HTTP anywhere
+- [x] Peer check with `SO_PEERCRED`: same UID in standard mode; expected user configurable for hardened mode (`--allow-uid`; making the socket reachable by that user is still open, see `DECISIONS.md`)
+- [x] Protocol `{"v":1,...}`: bounded line length, unknown version and unknown fields rejected explicitly, typed request/response structs
+- [x] `leurre daemon`: owns the listener, shuts down cleanly on context cancel; `leurre status` asks it for its state
+- [x] Tests: wrong UID rejected (via injected peer-cred function), oversized line, garbage JSON, concurrent clients under `-race`; `FuzzDecodeRequest`
+- [x] systemd `--user` unit with `Restart=always` and `WatchdogSec` (file only; installing it is M12)
 
 ## M3 — Claude Code hook
 
