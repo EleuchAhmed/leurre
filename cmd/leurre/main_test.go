@@ -19,11 +19,9 @@ func TestRun(t *testing.T) {
 	}{
 		{name: "version flag", args: []string{"--version"}, wantOut: "leurre version dev"},
 		{name: "help lists subcommands", args: []string{"--help"}, wantOut: "status"},
-		{name: "daemon stub", args: []string{"daemon"}, wantErr: errNotImplemented},
 		{name: "hook stub", args: []string{"hook"}, wantErr: errNotImplemented},
 		{name: "scan stub", args: []string{"scan"}, wantErr: errNotImplemented},
 		{name: "drill stub", args: []string{"drill"}, wantErr: errNotImplemented},
-		{name: "status stub", args: []string{"status"}, wantErr: errNotImplemented},
 		{name: "unknown command", args: []string{"nope"}, wantAnyErr: true},
 	}
 
@@ -31,7 +29,7 @@ func TestRun(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			var stdout, stderr bytes.Buffer
-			err := run(t.Context(), tt.args, &stdout, &stderr)
+			err := run(t.Context(), tt.args, &stdout, &stderr, noEnv)
 
 			switch {
 			case tt.wantErr != nil:
