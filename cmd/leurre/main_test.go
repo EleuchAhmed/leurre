@@ -19,7 +19,6 @@ func TestRun(t *testing.T) {
 	}{
 		{name: "version flag", args: []string{"--version"}, wantOut: "leurre version dev"},
 		{name: "help lists subcommands", args: []string{"--help"}, wantOut: "status"},
-		{name: "hook stub", args: []string{"hook"}, wantErr: errNotImplemented},
 		{name: "scan stub", args: []string{"scan"}, wantErr: errNotImplemented},
 		{name: "drill stub", args: []string{"drill"}, wantErr: errNotImplemented},
 		{name: "unknown command", args: []string{"nope"}, wantAnyErr: true},

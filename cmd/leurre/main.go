@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/spf13/cobra"
@@ -24,7 +25,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr, os.Getenv); err != nil {
+	if err := runIO(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, os.Getenv); err != nil {
 		fmt.Fprintln(os.Stderr, "leurre:", err)
 		stop()
 		os.Exit(1)
@@ -34,8 +35,14 @@ func main() {
 // run builds the command tree and executes it with the given arguments.
 // getenv is injected so tests can use their own runtime directory.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv func(string) string) error {
+	return runIO(ctx, args, strings.NewReader(""), stdout, stderr, getenv)
+}
+
+// runIO is run with an explicit stdin (the hook reads its event from it).
+func runIO(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) error {
 	root := newRootCmd(getenv) //nolint:contextcheck // subcommands get ctx from cmd.Context(), set by ExecuteContext below
 	root.SetArgs(args)
+	root.SetIn(stdin)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	if err := root.ExecuteContext(ctx); err != nil {
@@ -54,7 +61,7 @@ func newRootCmd(getenv func(string) string) *cobra.Command {
 	}
 	root.AddCommand(
 		newDaemonCmd(getenv),
-		stubCmd("hook", "Agent hook entry point: leurre hook <agent> <event>"),
+		newHookCmd(getenv),
 		stubCmd("scan", "Map the weighted leak paths of the installed AI agents"),
 		stubCmd("drill", "Run a dry-run injection drill (v1)"),
 		newStatusCmd(getenv),

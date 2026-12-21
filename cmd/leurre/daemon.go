@@ -2,18 +2,22 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"math"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/EleuchAhmed/leurre/internal/intercept"
 	"github.com/EleuchAhmed/leurre/internal/ipc"
+	"github.com/EleuchAhmed/leurre/internal/match"
 )
 
 // statusTimeout bounds `leurre status`; it is not on the hook path.
@@ -30,7 +34,7 @@ func newDaemonCmd(getenv func(string) string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runDaemon(cmd.Context(), getenv, uids, cmd.ErrOrStderr())
+			return runDaemon(cmd.Context(), daemonConfig{getenv: getenv, allow: uids, logOut: cmd.ErrOrStderr()})
 		},
 	}
 	cmd.Flags().UintSliceVar(&allow, "allow-uid", nil,
@@ -49,9 +53,69 @@ func toUIDs(in []uint) ([]uint32, error) {
 	return out, nil
 }
 
+// daemonConfig holds what runDaemon needs. traps and keys are injected by
+// tests; until M4 creates trap values, the daemon runs with no trap and an
+// in-memory random key (D25).
+type daemonConfig struct {
+	getenv func(string) string
+	allow  []uint32
+	logOut io.Writer
+	traps  []match.Trap
+	keys   match.KeySource
+}
+
+// randomKey is an HMAC key that lives in memory only.
+type randomKey struct{}
+
+func (randomKey) Key(context.Context) ([]byte, error) {
+	k := make([]byte, 32)
+	if _, err := rand.Read(k); err != nil {
+		return nil, fmt.Errorf("random key: %w", err)
+	}
+	return k, nil
+}
+
+// protectedPaths lists Leurre's own files for the anti-tampering checks.
+// Entries that cannot be resolved are skipped and returned in skipped, so
+// that the daemon says which protections are missing.
+func protectedPaths(getenv func(string) string, paths ipc.Paths) (out, skipped []string) {
+	out = []string{paths.Dir}
+	if home := getenv("HOME"); filepath.IsAbs(home) {
+		for _, p := range []string{".config/leurre", ".local/share/leurre", ".local/state/leurre", ".config/systemd/user/leurre.service"} {
+			out = append(out, filepath.Join(home, p))
+		}
+	} else {
+		skipped = append(skipped, "Leurre's files under HOME (HOME is not an absolute path)")
+	}
+	exe, err := os.Executable()
+	switch {
+	case err != nil:
+		skipped = append(skipped, "the leurre binary (its path is unknown)")
+	case filepath.Base(exe) != "leurre":
+		// A renamed binary or a test binary: a name like "go" or "main"
+		// would make every command naming it look like tampering.
+		skipped = append(skipped, "the leurre binary (it is not named leurre)")
+	default:
+		out = append(out, exe)
+	}
+	return out, skipped
+}
+
 // runDaemon serves the socket until ctx is canceled (SIGINT/SIGTERM).
-func runDaemon(ctx context.Context, getenv func(string) string, allow []uint32, logOut io.Writer) error {
-	logger := slog.New(slog.NewTextHandler(logOut, nil))
+func runDaemon(ctx context.Context, cfg daemonConfig) error {
+	getenv, allow := cfg.getenv, cfg.allow
+	logger := slog.New(slog.NewTextHandler(cfg.logOut, nil))
+	keys := cfg.keys
+	if keys == nil {
+		keys = randomKey{}
+	}
+	set, err := match.NewSet(ctx, keys, cfg.traps)
+	if err != nil {
+		return fmt.Errorf("daemon: load traps: %w", err)
+	}
+	if len(cfg.traps) == 0 {
+		logger.WarnContext(ctx, "daemon: no trap values yet (created by a later milestone); tool calls are checked for tampering only")
+	}
 	paths, err := ipc.ResolvePaths(getenv)
 	if err != nil {
 		return fmt.Errorf("daemon: %w", err)
@@ -72,12 +136,21 @@ func runDaemon(ctx context.Context, getenv func(string) string, allow []uint32, 
 	if len(allow) > 0 {
 		logger.WarnContext(ctx, "daemon: --allow-uid is accepted, but other users cannot reach this socket yet (hardened-mode socket location is still open, DECISIONS.md)")
 	}
+	protected, skipped := protectedPaths(getenv, paths)
+	for _, what := range skipped {
+		logger.WarnContext(ctx, "daemon: anti-tampering does not cover "+what)
+	}
 	srv := &ipc.Server{
 		Handler: &ipc.BaseHandler{
 			Version:   version,
 			PID:       os.Getpid(),
 			StartedAt: time.Now(),
 			PeerMode:  policy.Mode(),
+			Checker: &intercept.Analyzer{
+				Traps:  set,
+				Tamper: intercept.TamperConfig{DaemonPID: os.Getpid(), Home: getenv("HOME"), RuntimeDir: paths.Dir, Protected: protected},
+				Logger: logger,
+			},
 		},
 		Policy: policy,
 		Logger: logger,
