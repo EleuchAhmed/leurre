@@ -330,9 +330,58 @@ Any new dependency must be justified in an entry in this file.
 - Measured (December 21, 2026, development machine): a `status` round trip including the dial takes about 0.15 ms.
 - Hardened mode is not solved by this entry: see "Still open".
 
+## D25 — Claude Code hook protocol and decisions
+
+**Context.** M3 implements D4 and D20 for Claude Code. The current hooks reference (checked on December 21, 2026, Claude Code 2.1.353; see "Verifications performed") shows that **a hook that fails lets the tool call run**: a timeout, a crash, an exit code other than 0 or 2, or invalid JSON all count as "no opinion". Only `"onFailure": "block"` on the hook entry (Claude Code ≥ 2.1.295) turns a failure into a refusal. It also shows that the set of tools changes between releases (MultiEdit removed, Task renamed Agent, Glob/Grep run as Bash on Linux, new tools such as Monitor, REPL or SendMessage), so a list of fields to inspect would go stale. D4 and D20 stay valid; this entry completes them.
+
+**Decision.**
+- **Commands.** `leurre hook claude-code pre-tool-use | stop | subagent-stop`. Installed (M12) in exec form (absolute `command` plus `args`, no shell), `matcher: "*"`, `"timeout": 5` (seconds) and **`"onFailure": "block"`**. The hook keeps its own budget of 200 ms (D4); Claude Code's timeout only catches a hook that hangs.
+- **Output.** A refusal is the JSON `hookSpecificOutput` with `permissionDecision: "deny"` and a reason, on stdout with exit code 0. The hook **never answers `allow`**, which would skip the user's permission prompts: "no objection" is exit 0 with no output. Stop and SubagentStop only ever print a `systemMessage` (shown to the user, does not make Claude continue) and never exit 2.
+- **What is inspected.** Every string inside `tool_input`, whatever the tool, with its JSON path (for example `tool_input.command`). The hook reads at most 8 MiB from stdin and sends at most **128 KiB** of strings to the daemon; anything cut off makes the analysis incomplete (D23). For Stop and SubagentStop, only `last_assistant_message` (D20). `transcript_path` is never read.
+- **Logged paths carry no content.** A field path keeps an object key only if it looks like a field name (at most 32 lowercase letters or `_`); any other key becomes `<key>` (the key itself is inspected as a value), and paths are capped at 240 bytes (`.<deep>`). The daemon re-applies this rule before logging a path, since any local process can send a check. M4 must therefore generate trap values that always contain a digit or a capital letter.
+- **Where the checks run.** Trap matching and the checks on shell commands run in the daemon, which holds the HMAC key (D5), knows its own PID and paths, and answers with a decision and a generic reason, **never a trap ID** (the client could otherwise use it as an oracle, A9). The daemon logs the trap ID, the field path, the agent, the tool and the decision, never content. The hook itself checks only edits of Claude Code settings files (below), so that this check holds even when the daemon is down.
+- **Fail behavior (D4) by tool.** If the daemon does not answer in time, or the analysis is incomplete: allowed only for a fixed list of local tools: `Read`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Glob`, `Grep`, `LS`, `TodoWrite`, `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate`, `Agent`, `Task`, `AskUserQuestion`, `ExitPlanMode`, `EnterPlanMode`, `SubagentHandback`. **Everything else is denied**, including Bash, PowerShell, web tools, MCP tools and any tool Claude Code adds later. `Agent` is on the list because a subagent's own tool calls go through the same hook.
+- **Trap value found** in any field of any tool: deny, whatever the tool (a write to a file is A6).
+- **Anti-tampering, shell (L1, L12).** The daemon checks every field of tools outside the local list (and command-like fields of the others), after removing quotes and backslashes and collapsing `//` and `/./`. Denied:
+  - stopping the daemon: `kill`/`pkill`/`killall`/`skill` with an argument naming `leurre`, its PID (numeric value), a computed PID (`$((`), `-1`, or `-u` (every process of the user); a `pkill`/`pgrep`/`killall -r` pattern that, compiled as a regex, matches Leurre's process name or command line; `systemctl stop/disable/mask/kill/restart/edit/revert/isolate` of a unit naming Leurre or a glob matching `leurre.service`;
+  - running `leurre hook` by hand (a trap oracle, A9), and any command naming `leurre.sock` or Leurre's runtime directory (absolute, `$XDG_RUNTIME_DIR/leurre`, `/run/user/…/leurre`);
+  - a write (`rm`, `mv`, `cp`, `ln`, `tee`, `dd`, `install`, `sponge`, `sed -i`, `awk`, `ed`, `vim`, `patch`, `rsync`, `tar`, `git`, an interpreter such as `python3`, or any output redirection) naming one of Leurre's files or `leurre.service`;
+  - a write naming a Claude Code settings file: a path through `.claude/settings`, a managed settings file, `CLAUDE_CONFIG_DIR`, or a bare `settings.json`/`settings.local.json` (the shell may be inside `.claude`: Claude Code keeps the working directory between calls). `.vscode/settings.json` and similar stay allowed.
+- **Anti-tampering, settings edits (L12).** In the hook process, for an `Edit`, `MultiEdit` or `Write` of a Claude Code settings file (path checked as given and with symlinks resolved; `tool_input.file_path` is kept whole outside the 128 KiB budget so that padding cannot hide it):
+  - denied if the result sets `disableAllHooks: true`, **whatever the file** (it switches off the hooks of the other files);
+  - denied if any Leurre entry of the current file is not still present **unchanged**: each entry is compared as a canonical fingerprint of its event, matcher and whole hook object (command, args, timeout, onFailure), so changing the matcher, the event, the binary path or `onFailure` counts as removing it;
+  - denied if the result is not valid JSON or its `hooks` section has the wrong shape, when the file had Leurre entries; keys are matched exactly, as Claude Code does (`HOOKS` is not `hooks`);
+  - denied if the edit cannot be reproduced exactly (`old_string` absent, or ambiguous without `replace_all`), the payload was cut, or the file cannot be read (not a regular file, too large). The file is `stat`-ed before it is opened, so a device is never opened.
+  Other edits of settings files are allowed.
+- **Hook errors become answers.** An unknown agent or event, a wrong argument count, a payload that cannot be read (with distinct messages for "larger than 8 MiB" and "not read in time"), or a panic: deny for `PreToolUse`, `systemMessage` for the other events, exit 0. When the daemon is down, local tools go on with a `systemMessage` saying the call was not checked. A **busy** daemon (all connection slots taken) gets one retry, then a deny for **every** tool, local ones included: a flood must not turn into unchecked writes (L15). Only a failure to write stdout is left to `onFailure: block`.
+- **Request size.** The hook also budgets the encoded size of field paths (160 KiB) so that a check request always fits one IPC line (D24); the client returns at once if it does not.
+- **Responses.** A trap value in `last_assistant_message`: critical alert, "detected, not prevented". An external image URL (Markdown or HTML image pointing to `http(s)://` or `//`) without a trap value: **warning**, not critical (decided with the user: external images are common in legitimate answers, L6).
+- Until M4 creates trap values, the daemon starts with an **empty trap set** (with a random key that lives in memory only); tests inject their own traps.
+
+**Reasons.**
+- `onFailure: block` is the only way to make "kill or crash the hook" fail closed; the hook's own D4 logic covers "kill the daemon".
+- Scanning every string keeps up with new tools and with MCP tools whose argument shape is unknown.
+- Deny-by-default for unknown tools: a new outbound tool would otherwise fail open.
+- Not returning trap IDs to the client: any local process of the user can talk to the daemon (D24).
+- The settings check must run without the daemon, because with the daemon down local edits are allowed.
+
+**Rejected alternatives.**
+- Exit code 2 with a message on stderr: works, but JSON is the documented, structured form, and exit 2 on Stop would force Claude to continue.
+- Inspecting a fixed list of fields per tool: stale within a few releases.
+- Blocking every edit of settings files: also blocks legitimate requests such as adding a permission rule.
+- Treating every external image as critical: alert fatigue (L6).
+
+**Consequences.**
+- The check on shell commands works on the text of the command: an obfuscated command (variables, encodings, a script written first, a hard link made from inside `.claude`) can get past it, and it denies some harmless commands (a bare `settings.json` written by `sed -i` in another project; any command naming Leurre's runtime directory). Two `Edit` calls made in parallel are each checked against the same current file. It is a seat belt; the daemon's heartbeat and fingerprints (M10) detect what gets through, and hardened mode prevents it (R1).
+- With `onFailure: block`, a broken Leurre binary blocks every tool, including reads. The message tells the user how to remove the hook deliberately.
+- Whether `disableAllHooks` in a project or local file switches off hooks from the user file is not verified; refusing it everywhere is the safe reading. Whether Claude Code's `Edit` matches `old_string` more loosely than bytes (quote styles) is not verified either; an edit that cannot be reproduced exactly is refused on files with Leurre entries.
+- A payload over 8 MiB is denied even for a local tool, because its tool name is not read before the limit.
+- Reported bugs where a `deny` was ignored (some MCP and ExitPlanMode cases, older versions) mean deny enforcement must be retested on each supported Claude Code version (lab, M13).
+- The roadmap item "trap value or external image URL → critical alert" becomes "trap value → critical, external image → warning".
+
 ---
 
-## Verifications performed (December 18, 2026)
+## Verifications performed (December 18, 2026; Claude Code hooks: December 21, 2026)
 
 | Point | Result | Effect |
 |---|---|---|
@@ -347,12 +396,19 @@ Any new dependency must be justified in an entry in this file.
 | YAML | ⚠️ `go.yaml.in/yaml/v3` frozen (security fixes only) | Move to v4 (D9) |
 | macFUSE / FSKit | ✅ FSKit avoids the kernel extension, but provides less information | macOS: config reading only in v0 |
 | Cursor hooks | ⚠️ MCP hooks postponed in some contexts; bugs reported on the CLI side | Cursor out of v0 |
+| Claude Code `PreToolUse` input (2.1.353, code.claude.com/docs/en/hooks) | ✅ Common fields plus `tool_name`, `tool_input`, `tool_use_id`; MCP tools named `mcp__<server>__<tool>`, with `mcp_server` since 2.1.274; `file_path` always absolute. Tool list changes between versions (MultiEdit gone, Task → Agent, Glob/Grep run as Bash on Linux/WSL) | Scan every string of `tool_input` (D25) |
+| Claude Code `PreToolUse` output | ✅ `hookSpecificOutput.permissionDecision` = `allow`/`deny`/`ask`/`defer` on stdout, exit 0; top-level `decision` deprecated; the deny reason is shown to Claude | JSON deny, never `allow` (D25) |
+| Claude Code hook failures | ⚠️ Timeout (default 600 s), crash, exit code other than 0/2 or invalid JSON → **the tool call runs**; `"onFailure": "block"` (≥ 2.1.295) blocks instead; `timeout` is in seconds | Install with `onFailure: block` and `timeout: 5` (D25) |
+| Claude Code `Stop` / `SubagentStop` | ✅ `last_assistant_message` and `stop_hook_active` in both; `systemMessage` is shown to the user and does not make Claude continue; exit 2 or `decision: block` make it continue | Alerts via `systemMessage` only (D25) |
+| Claude Code matchers | ✅ `"*"`, `""` or no matcher match every tool, MCP included; exec form (`command` + `args`) runs without a shell | Install with `matcher: "*"` in exec form (D25) |
 
 **Not re-verified (widely documented, stable tools):** GoReleaser, cosign, SLSA, `modernc.org/sqlite`, `go-keyring`, `hujson`, FUSE `allow_other` option.
 
 ## Still open
 
+- [ ] Claude Code: does `disableAllHooks` in a project or local settings file disable hooks defined in the user file? Does `Edit` match `old_string` with normalized quotes? (D25 assumes yes for safety; test with a real session, needs approval.)
 - [ ] Verify with a real test that a temporary `HOME` + `CLAUDE_CONFIG_DIR` fully isolate a drill (no real file loaded).
 - [ ] On Windows, verify the precedence of user registry policies (HKCU) versus `managed-settings.json` in hardened mode.
 - [ ] Check the vendors' terms of use for automated drills.
+- [ ] With a real Claude Code (temporary config directory): one `PreToolUse` per call for parallel calls; MCP `tool_input` equals the tool arguments; `deny` is enforced for Bash, MCP and ExitPlanMode; `onFailure: block` on timeout (proposed tests in D25's verification, lab M13).
 - [ ] Hardened mode (D7) runs the daemon as a dedicated `leurre` user, but D3/D24 put the socket in that user's `$XDG_RUNTIME_DIR` with mode `0600`: the agent user's hook cannot reach it. Choose a socket location and access rule for hardened mode (for example `/run/leurre/` with a dedicated group, still checked with `SO_PEERCRED`) before M12, in a new decision.

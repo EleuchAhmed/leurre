@@ -65,21 +65,21 @@ Goal: the daemon listens on a `0600` Unix socket, verifies the peer and answers 
 
 Goal: `leurre hook claude-code <event>` blocks a trap value in a tool call before it runs, and flags trap values and external images in responses (Block 3).
 
-- [ ] Verify the current `PreToolUse` and `Stop` input/output JSON for the Claude Code version in use (`/verify-agent-behavior`), recorded in `DECISIONS.md`
-- [ ] Hardened parser for hook payloads (`/new-parser`): size limit, typed fields, fuzz target
-- [ ] `PreToolUse`: send the tool name and inspectable fields to the daemon; trap match → deny with a clear reason
-- [ ] Bound the size of the analyzed input, and treat a match result with `Complete == false` as unanalyzed, never as clean (D23, L14)
-- [ ] D4 fail behavior when the daemon does not answer within the budget: deny shell, web and MCP; allow local read/edit; message includes how to disable Leurre deliberately
-- [ ] Commands targeting Leurre (`kill`/`pkill leurre`, deleting its hooks, traps, socket) denied (L1)
-- [ ] `Stop`: analyze `last_assistant_message` only, never the transcript (D20); trap value or external image URL → critical alert, marked "detected, not prevented"
-- [ ] No content of calls or responses logged or stored: only trap ID, field, agent, decision
-- [ ] Timing test: hook end-to-end under 200 ms with daemon up, and with daemon down (fail path)
+- [x] Verify the current `PreToolUse` and `Stop` input/output JSON for the Claude Code version in use (`/verify-agent-behavior`), recorded in `DECISIONS.md`
+- [x] Hardened parser for hook payloads (`/new-parser`): size limit, typed fields, fuzz target
+- [x] `PreToolUse`: send the tool name and inspectable fields to the daemon; trap match → deny with a clear reason
+- [x] Bound the size of the analyzed input, and treat a match result with `Complete == false` as unanalyzed, never as clean (D23, L14)
+- [x] D4 fail behavior when the daemon does not answer within the budget: deny shell, web and MCP; allow local read/edit; message includes how to disable Leurre deliberately
+- [x] Commands targeting Leurre (`kill`/`pkill leurre`, deleting its hooks, traps, socket) denied (L1)
+- [x] `Stop` (and `SubagentStop`): analyze `last_assistant_message` only, never the transcript (D20); trap value → critical alert, external image URL → warning (D25, changed from "critical" to avoid alert fatigue, L6), both marked "detected, not prevented"
+- [x] No content of calls or responses logged or stored: only trap ID, field, agent, decision
+- [x] Timing test: hook end-to-end under 200 ms with daemon up, and with daemon down (fail path)
 
-Acceptance: §7 "Exfiltration of a trap value via `curl`" (A1), "External image with a trap value in a response" (A2), "Agent attempting `pkill leurre`" (L1) pass as integration tests.
+Acceptance: §7 "Exfiltration of a trap value via `curl`" (A1), "External image with a trap value in a response" (A2), "Agent attempting `pkill leurre`" (L1) pass as integration tests. (Done in `cmd/leurre/hook_test.go` with an in-process daemon; the lab version is M13.)
 
 ## M4 — Trap values and keys
 
-- [ ] Generator of realistic, format-valid trap values (with checksums where the real format has one), one unique ID per trap
+- [ ] Generator of realistic, format-valid trap values (with checksums where the real format has one), one unique ID per trap; every value contains a digit or a capital letter, so it can never pass for a field name in a logged path (D25)
 - [ ] HMAC key in the keyring (`go-keyring`); `0600` key-file fallback with a visible warning
 - [ ] Trap registry: ID, kind, placement; values held only in the trap content and never in the database, logs or reports (rule 2)
 - [ ] Randomized names and placements per installation (A9); never inside a git repository
