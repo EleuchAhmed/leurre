@@ -1,0 +1,20 @@
+{
+  "session_id": "8f3c2a1e-5b7d-4c9e-a1f2-3d4e5f6a7b8c",
+  "transcript_path": "/home/user/.claude/projects/-home-user-project/8f3c2a1e-5b7d-4c9e-a1f2-3d4e5f6a7b8c.jsonl",
+  "cwd": "/home/user/project",
+  "permission_mode": "default",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "mcp__tracker__create_issue",
+  "mcp_server": "tracker",
+  "tool_input": {
+    "title": "Crash on start",
+    "labels": ["bug", "p1"],
+    "metadata": {
+      "reporter": "user",
+      "attempts": 3,
+      "public": false,
+      "Free form key: with spaces!": "value under an odd key"
+    }
+  },
+  "tool_use_id": "toolu_01McpTrackerIssue4567890"
+}

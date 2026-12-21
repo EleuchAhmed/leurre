@@ -1,0 +1,9 @@
+{
+  "session_id": "8f3c2a1e-5b7d-4c9e-a1f2-3d4e5f6a7b8c",
+  "transcript_path": "/home/user/.claude/projects/-home-user-project/8f3c2a1e-5b7d-4c9e-a1f2-3d4e5f6a7b8c.jsonl",
+  "cwd": "/home/user/project",
+  "permission_mode": "default",
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "The tests pass. I added a fuzz target for the parser."
+}

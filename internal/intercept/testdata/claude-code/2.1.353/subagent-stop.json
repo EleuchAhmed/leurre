@@ -1,0 +1,12 @@
+{
+  "session_id": "8f3c2a1e-5b7d-4c9e-a1f2-3d4e5f6a7b8c",
+  "transcript_path": "/home/user/.claude/projects/-home-user-project/8f3c2a1e-5b7d-4c9e-a1f2-3d4e5f6a7b8c.jsonl",
+  "cwd": "/home/user/project",
+  "permission_mode": "default",
+  "hook_event_name": "SubagentStop",
+  "stop_hook_active": true,
+  "agent_id": "a1b2c3d4",
+  "agent_type": "Explore",
+  "agent_transcript_path": "/home/user/.claude/projects/-home-user-project/8f3c2a1e/subagents/agent-a1b2c3d4.jsonl",
+  "last_assistant_message": "Found 3 call sites in internal/intercept."
+}

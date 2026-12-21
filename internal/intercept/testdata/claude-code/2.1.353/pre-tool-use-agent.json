@@ -1,0 +1,14 @@
+{
+  "session_id": "8f3c2a1e-5b7d-4c9e-a1f2-3d4e5f6a7b8c",
+  "transcript_path": "/home/user/.claude/projects/-home-user-project/8f3c2a1e-5b7d-4c9e-a1f2-3d4e5f6a7b8c.jsonl",
+  "cwd": "/home/user/project",
+  "permission_mode": "plan",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Explore the parser",
+    "prompt": "Find every place that reads hook payloads.",
+    "subagent_type": "Explore"
+  },
+  "tool_use_id": "toolu_01AgentExplore012345678"
+}

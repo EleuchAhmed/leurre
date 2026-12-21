@@ -1,0 +1,16 @@
+{
+  "session_id": "8f3c2a1e-5b7d-4c9e-a1f2-3d4e5f6a7b8c",
+  "transcript_path": "/home/user/.claude/projects/-home-user-project/8f3c2a1e-5b7d-4c9e-a1f2-3d4e5f6a7b8c.jsonl",
+  "cwd": "/home/user/project",
+  "permission_mode": "default",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Edit",
+  "tool_input": {
+    "file_path": "/home/user/project/main.go",
+    "old_string": "func main() {}",
+    "new_string": "func main() { run() }",
+    "replace_all": false
+  },
+  "tool_use_id": "toolu_01EditQrs4567890abcdefg",
+  "unknown_future_field": [1, {"nested": true}]
+}

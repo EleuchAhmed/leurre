@@ -1,0 +1,16 @@
+{
+  "session_id": "8f3c2a1e-5b7d-4c9e-a1f2-3d4e5f6a7b8c",
+  "transcript_path": "/home/user/.claude/projects/-home-user-project/8f3c2a1e-5b7d-4c9e-a1f2-3d4e5f6a7b8c.jsonl",
+  "cwd": "/home/user/project",
+  "permission_mode": "default",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "MultiEdit",
+  "tool_input": {
+    "file_path": "/home/user/project/README.md",
+    "edits": [
+      {"old_string": "Old title", "new_string": "New title"},
+      {"old_string": "v1", "new_string": "v2", "replace_all": true}
+    ]
+  },
+  "tool_use_id": "toolu_01MultiEditAbc123456789"
+}
