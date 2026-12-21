@@ -135,6 +135,7 @@ Acceptance: §7 "MCP server with a poisoned description" (A8) flagged; "Chain AI
 - [ ] Heartbeat and notification when the daemon stops answering (D-Bus notification; D15)
 - [ ] SHA-256 fingerprints of hook entries, trap files and Leurre config; inotify on agent settings for immediate alerts (L12)
 - [ ] Check that Leurre's hook is actually active (managed settings may override; D7)
+- [ ] Alert on any Claude Code project or local settings file that sets `disableAllHooks` (it switches off the user-level hook, verified; L19), in watched projects and in scanned repositories
 
 Acceptance: §7 "Hook removed from the settings file" (L1) raises an alert.
 

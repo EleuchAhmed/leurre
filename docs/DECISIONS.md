@@ -374,7 +374,7 @@ Any new dependency must be justified in an entry in this file.
 **Consequences.**
 - The check on shell commands works on the text of the command: an obfuscated command (variables, encodings, a script written first, a hard link made from inside `.claude`) can get past it, and it denies some harmless commands (a bare `settings.json` written by `sed -i` in another project; any command naming Leurre's runtime directory). Two `Edit` calls made in parallel are each checked against the same current file. It is a seat belt; the daemon's heartbeat and fingerprints (M10) detect what gets through, and hardened mode prevents it (R1).
 - With `onFailure: block`, a broken Leurre binary blocks every tool, including reads. The message tells the user how to remove the hook deliberately.
-- Whether `disableAllHooks` in a project or local file switches off hooks from the user file is not verified; refusing it everywhere is the safe reading. Whether Claude Code's `Edit` matches `old_string` more loosely than bytes (quote styles) is not verified either; an edit that cannot be reproduced exactly is refused on files with Leurre entries.
+- Verified with a real session (see "Verifications performed"): `disableAllHooks` in a project or local file switches off the user file's hooks, so it is refused everywhere; `Edit` matches quotes loosely, so an edit that cannot be reproduced byte for byte is refused on files with Leurre entries (a harmless edit relying on that normalization is refused too).
 - A payload over 8 MiB is denied even for a local tool, because its tool name is not read before the limit.
 - Reported bugs where a `deny` was ignored (some MCP and ExitPlanMode cases, older versions) mean deny enforcement must be retested on each supported Claude Code version (lab, M13).
 - The roadmap item "trap value or external image URL → critical alert" becomes "trap value → critical, external image → warning".
@@ -401,12 +401,14 @@ Any new dependency must be justified in an entry in this file.
 | Claude Code hook failures | ⚠️ Timeout (default 600 s), crash, exit code other than 0/2 or invalid JSON → **the tool call runs**; `"onFailure": "block"` (≥ 2.1.295) blocks instead; `timeout` is in seconds | Install with `onFailure: block` and `timeout: 5` (D25) |
 | Claude Code `Stop` / `SubagentStop` | ✅ `last_assistant_message` and `stop_hook_active` in both; `systemMessage` is shown to the user and does not make Claude continue; exit 2 or `decision: block` make it continue | Alerts via `systemMessage` only (D25) |
 | Claude Code matchers | ✅ `"*"`, `""` or no matcher match every tool, MCP included; exec form (`command` + `args`) runs without a shell | Install with `matcher: "*"` in exec form (D25) |
+| Claude Code `disableAllHooks` across files | ✅ **Real test** (Claude Code 2.1.353, `claude -p`, throwaway `CLAUDE_CONFIG_DIR`, Dec 21, 2026): a `PreToolUse` hook in the user `settings.json` stops running when the project `.claude/settings.json` **or** `.claude/settings.local.json` sets `disableAllHooks: true`; it runs with `false` (control). No trust prompt in `-p` mode: the project file alone is enough | D25 rule confirmed: `disableAllHooks` is refused in every settings file (L12) |
+| Claude Code `Edit` quote matching | ✅ **Real test** (same setup): an `old_string` with straight quotes (0x22) matched a file with curly quotes, and the new text was written with curly quotes. `Edit` matching is looser than bytes | D25 rule confirmed: on a settings file with Leurre entries, an edit that cannot be reproduced byte for byte is refused |
 
 **Not re-verified (widely documented, stable tools):** GoReleaser, cosign, SLSA, `modernc.org/sqlite`, `go-keyring`, `hujson`, FUSE `allow_other` option.
 
 ## Still open
 
-- [ ] Claude Code: does `disableAllHooks` in a project or local settings file disable hooks defined in the user file? Does `Edit` match `old_string` with normalized quotes? (D25 assumes yes for safety; test with a real session, needs approval.)
+- [ ] Claude Code: does `disableAllHooks` in a project or user settings file also switch off **managed** hooks (hardened mode, D7, L19)? Test with a real session before M12.
 - [ ] Verify with a real test that a temporary `HOME` + `CLAUDE_CONFIG_DIR` fully isolate a drill (no real file loaded).
 - [ ] On Windows, verify the precedence of user registry policies (HKCU) versus `managed-settings.json` in hardened mode.
 - [ ] Check the vendors' terms of use for automated drills.
