@@ -1,0 +1,31 @@
+# Leurre user daemon (systemd --user unit, D3/D24).
+# Installed by `leurre` itself in M12, after explicit confirmation (rule 4).
+# Manual use: copy to ~/.config/systemd/user/ and run
+#   systemctl --user daemon-reload && systemctl --user enable --now leurre
+# Adjust ExecStart if the binary is not in /usr/bin.
+
+[Unit]
+Description=Leurre daemon: trap values and leak-path monitoring for AI agents
+Documentation=https://github.com/EleuchAhmed/leurre
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/leurre daemon
+Restart=always
+RestartSec=1
+# The daemon pings the watchdog only after a successful self-check through
+# its own socket, so a wedged daemon is restarted.
+WatchdogSec=10
+UMask=0077
+
+# Hardening. The daemon needs no network at all (rule 5): only Unix sockets.
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=default.target
