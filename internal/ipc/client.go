@@ -97,6 +97,9 @@ func CallAs(ctx context.Context, socketPath string, serverUID uint32, req Reques
 	// connection closed before our request is sent: read the answer even if
 	// the write failed, and report the write error only if there is none.
 	werr := WriteRequest(conn, req)
+	if errors.Is(werr, ErrLineTooLong) {
+		return Response{}, werr // nothing was sent: no answer will come
+	}
 	line, err := ReadLine(bufio.NewReader(conn))
 	if err != nil {
 		if werr != nil {

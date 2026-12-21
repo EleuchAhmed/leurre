@@ -3,8 +3,10 @@ package ipc
 import (
 	"bufio"
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -213,6 +215,8 @@ func FuzzDecodeRequest(f *testing.F) {
 		`{"v":1,"type":"ping"}{}`,
 		`{"v":1,"type":"ping","v":2}`,
 		`{"V":1,"TYPE":"ping"}`,
+		`{"v":1,"type":"check","check":{"agent":"claude-code","event":"pre-tool-use","tool":"Bash","fields":[{"path":"tool_input.command","value":"bHM="}],"complete":true}}`,
+		`{"v":1,"type":"check","check":{"agent":"claude-code","event":"stop","fields":[{"path":"p","value":"","path":"q"}],"complete":false}}`,
 		`[`,
 		"",
 	}
@@ -238,7 +242,7 @@ func FuzzDecodeRequest(f *testing.F) {
 			t.Fatalf("re-encode: %v", err)
 		}
 		again, err := DecodeRequest(bytes.TrimSuffix(buf.Bytes(), []byte("\n")))
-		if err != nil || again != req {
+		if err != nil || !reflect.DeepEqual(again, req) {
 			t.Fatalf("round trip = %+v, %v; want %+v", again, err, req)
 		}
 	})
@@ -251,6 +255,7 @@ func FuzzDecodeResponse(f *testing.F) {
 		`{"v":1,"ok":false,"error":{"code":"busy","msg":"too many connections"}}`,
 		`{"v":1,"ok":false,"error":{"code":"busy","code":"x"}}`,
 		`{"v":1,"ok":true,"status":null}`,
+		`{"v":1,"id":"h","ok":true,"verdict":{"decision":"deny","reason":"tamper","alerts":[{"severity":"warning","kind":"incomplete"}]}}`,
 	}
 	for _, s := range seeds {
 		f.Add([]byte(s))
@@ -277,4 +282,71 @@ func FuzzDecodeResponse(f *testing.F) {
 			t.Fatalf("re-decode of an accepted response failed: %v", err)
 		}
 	})
+}
+
+func TestDecodeCheckRequest(t *testing.T) {
+	t.Parallel()
+	ok := `{"v":1,"id":"h1","type":"check","check":{"agent":"claude-code","event":"pre-tool-use","tool":"Bash","fields":[{"path":"tool_input.command","value":"bHM="}],"complete":true}}`
+	big := base64.StdEncoding.EncodeToString(make([]byte, MaxCheckBytes+1))
+	tests := []struct {
+		name    string
+		line    string
+		wantErr error
+	}{
+		{name: "valid", line: ok},
+		{name: "stop without tool", line: `{"v":1,"type":"check","check":{"agent":"claude-code","event":"stop","fields":[],"complete":true}}`},
+		{name: "check type without payload", line: `{"v":1,"type":"check"}`, wantErr: ErrMalformed},
+		{name: "payload on ping", line: `{"v":1,"type":"ping","check":{"agent":"claude-code","event":"stop","fields":[],"complete":true}}`, wantErr: ErrMalformed},
+		{name: "unknown agent", line: strings.Replace(ok, "claude-code", "cursor", 1), wantErr: ErrMalformed},
+		{name: "unknown event", line: strings.Replace(ok, "pre-tool-use", "post-tool-use", 1), wantErr: ErrMalformed},
+		{name: "pre-tool-use without tool", line: strings.Replace(ok, `"tool":"Bash",`, "", 1), wantErr: ErrMalformed},
+		{name: "tool on stop", line: strings.Replace(ok, "pre-tool-use", "stop", 1), wantErr: ErrMalformed},
+		{name: "tool with escape", line: strings.Replace(ok, `"Bash"`, `"B\u001bash"`, 1), wantErr: ErrMalformed},
+		{name: "field key case", line: strings.Replace(ok, `"path"`, `"PATH"`, 1), wantErr: ErrMalformed},
+		{name: "duplicate field key", line: strings.Replace(ok, `"value":"bHM="`, `"value":"bHM=","value":"eA=="`, 1), wantErr: ErrMalformed},
+		{name: "unknown field in check", line: strings.Replace(ok, `"complete":true`, `"complete":true,"x":1`, 1), wantErr: ErrMalformed},
+		{name: "fields not objects", line: strings.Replace(ok, `[{"path":"tool_input.command","value":"bHM="}]`, `["x"]`, 1), wantErr: ErrMalformed},
+		{name: "value not base64", line: strings.Replace(ok, `"bHM="`, `"***"`, 1), wantErr: ErrMalformed},
+		{name: "values over limit", line: strings.Replace(ok, `"bHM="`, `"`+big+`"`, 1), wantErr: ErrMalformed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := DecodeRequest([]byte(tt.line))
+			if tt.wantErr == nil && err != nil {
+				t.Fatalf("DecodeRequest unexpected error: %v", err)
+			}
+			if tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
+				t.Fatalf("DecodeRequest error = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestDecodeVerdict(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		verdict string
+		wantErr bool
+	}{
+		{name: "none", verdict: `{"decision":"none"}`},
+		{name: "deny", verdict: `{"decision":"deny","reason":"trap_value"}`},
+		{name: "alerts", verdict: `{"decision":"none","alerts":[{"severity":"critical","kind":"trap_value"},{"severity":"warning","kind":"external_image"}]}`},
+		{name: "allow is not a decision", verdict: `{"decision":"allow"}`, wantErr: true},
+		{name: "deny without reason", verdict: `{"decision":"deny"}`, wantErr: true},
+		{name: "reason without deny", verdict: `{"decision":"none","reason":"tamper"}`, wantErr: true},
+		{name: "unknown reason", verdict: `{"decision":"deny","reason":"trap t-1"}`, wantErr: true},
+		{name: "unknown alert", verdict: `{"decision":"none","alerts":[{"severity":"info","kind":"trap_value"}]}`, wantErr: true},
+		{name: "alert key case", verdict: `{"decision":"none","alerts":[{"Severity":"critical","kind":"trap_value"}]}`, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := DecodeResponse([]byte(`{"v":1,"id":"h1","ok":true,"verdict":` + tt.verdict + `}`))
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("DecodeResponse error = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
 }

@@ -5,18 +5,23 @@ import (
 	"time"
 )
 
-// BaseHandler answers the requests of the M2 protocol: ping and status.
-// Later milestones wrap it to add request types.
+// Checker analyzes hook events (implemented by internal/intercept).
+type Checker interface {
+	Check(ctx context.Context, req *CheckRequest) Verdict
+}
+
+// BaseHandler answers ping, status and, when Checker is set, check.
 type BaseHandler struct {
 	Version   string
 	PID       int
 	StartedAt time.Time
 	PeerMode  PeerMode
 	Now       func() time.Time // nil: time.Now
+	Checker   Checker          // nil: check requests are refused
 }
 
 // Handle implements Handler.
-func (h *BaseHandler) Handle(_ context.Context, req Request) Response {
+func (h *BaseHandler) Handle(ctx context.Context, req Request) Response {
 	switch req.Type {
 	case TypePing:
 		return Response{OK: true}
@@ -33,6 +38,12 @@ func (h *BaseHandler) Handle(_ context.Context, req Request) Response {
 			UptimeSeconds: int64(now().Sub(h.StartedAt) / time.Second),
 			PeerMode:      h.PeerMode,
 		}}
+	case TypeCheck:
+		if h.Checker == nil || req.Check == nil {
+			return ErrorResponse(req.ID, CodeUnknownType, ErrUnknownType.Error())
+		}
+		v := h.Checker.Check(ctx, req.Check)
+		return Response{OK: true, Verdict: &v}
 	default:
 		return ErrorResponse(req.ID, CodeUnknownType, ErrUnknownType.Error())
 	}

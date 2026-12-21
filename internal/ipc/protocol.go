@@ -33,6 +33,7 @@ type RequestType string
 const (
 	TypePing   RequestType = "ping"
 	TypeStatus RequestType = "status"
+	TypeCheck  RequestType = "check" // D25: analyze a hook event
 )
 
 // knownCode reports whether c is one of the codes of this protocol version.
@@ -48,7 +49,7 @@ func knownCode(c ErrorCode) bool {
 
 func (t RequestType) known() bool {
 	switch t {
-	case TypePing, TypeStatus:
+	case TypePing, TypeStatus, TypeCheck:
 		return true
 	default:
 		return false
@@ -60,15 +61,18 @@ type Request struct {
 	V    int         `json:"v"`
 	ID   string      `json:"id,omitempty"`
 	Type RequestType `json:"type"`
+	// Check is set for TypeCheck requests only.
+	Check *CheckRequest `json:"check,omitempty"`
 }
 
 // Response is one daemon response line.
 type Response struct {
-	V      int     `json:"v"`
-	ID     string  `json:"id,omitempty"`
-	OK     bool    `json:"ok"`
-	Status *Status `json:"status,omitempty"`
-	Error  *Error  `json:"error,omitempty"`
+	V       int      `json:"v"`
+	ID      string   `json:"id,omitempty"`
+	OK      bool     `json:"ok"`
+	Status  *Status  `json:"status,omitempty"`
+	Verdict *Verdict `json:"verdict,omitempty"`
+	Error   *Error   `json:"error,omitempty"`
 }
 
 // Status describes the running daemon. It holds nothing sensitive.
@@ -187,6 +191,14 @@ func DecodeRequest(line []byte) (Request, error) {
 	if !req.Type.known() {
 		return Request{}, ErrUnknownType
 	}
+	if (req.Type == TypeCheck) != (req.Check != nil) {
+		return Request{}, fmt.Errorf("%w: check payload and type disagree", ErrMalformed)
+	}
+	if req.Check != nil {
+		if err := req.Check.validate(); err != nil {
+			return Request{}, err
+		}
+	}
 	return req, nil
 }
 
@@ -217,6 +229,11 @@ func DecodeResponse(line []byte) (Response, error) {
 	if st := resp.Status; st != nil {
 		if st.Version == "" || !validID(st.Version) || (st.PeerMode != PeerSameUID && st.PeerMode != PeerAllowList) {
 			return Response{}, fmt.Errorf("%w: invalid status", ErrMalformed)
+		}
+	}
+	if resp.Verdict != nil {
+		if err := resp.Verdict.validate(); err != nil {
+			return Response{}, err
 		}
 	}
 	return resp, nil
@@ -254,15 +271,22 @@ func decodeStrict(line []byte, v any) error {
 }
 
 // schema lists the exact field names of a JSON object; a non-nil value is
-// the schema of a nested object.
+// the schema of a nested object, or of each object of a nested array.
 type schema map[string]schema
 
 var (
-	requestSchema  = schema{"v": nil, "id": nil, "type": nil}
+	requestSchema = schema{
+		"v": nil, "id": nil, "type": nil,
+		"check": {
+			"agent": nil, "event": nil, "tool": nil, "complete": nil,
+			"fields": {"path": nil, "value": nil},
+		},
+	}
 	responseSchema = schema{
 		"v": nil, "id": nil, "ok": nil,
-		"status": {"protocol": nil, "version": nil, "pid": nil, "started_at": nil, "uptime_s": nil, "peer_mode": nil},
-		"error":  {"code": nil, "msg": nil},
+		"status":  {"protocol": nil, "version": nil, "pid": nil, "started_at": nil, "uptime_s": nil, "peer_mode": nil},
+		"verdict": {"decision": nil, "reason": nil, "alerts": {"severity": nil, "kind": nil}},
+		"error":   {"code": nil, "msg": nil},
 	}
 )
 
@@ -321,6 +345,21 @@ func checkValue(dec *json.Decoder, sub schema) error {
 	}
 	if d == '{' && sub != nil {
 		return checkObject(dec, sub)
+	}
+	if d == '[' && sub != nil {
+		for dec.More() {
+			tok, err := dec.Token()
+			if err != nil || tok != json.Delim('{') {
+				return fmt.Errorf("%w: array of objects expected", ErrMalformed)
+			}
+			if err := checkObject(dec, sub); err != nil {
+				return err
+			}
+		}
+		if _, err := dec.Token(); err != nil { // the closing ']'
+			return fmt.Errorf("%w: invalid JSON", ErrMalformed)
+		}
+		return nil
 	}
 	for depth := 1; depth > 0; { // skip a structure the typed decoding rejects
 		tok, err := dec.Token()
