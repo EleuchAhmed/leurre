@@ -19,6 +19,9 @@ const (
 	socketName = "leurre.sock"
 	lockName   = "daemon.lock"
 
+	mountSocketName = "mount.sock"
+	mountLockName   = "mount.lock"
+
 	// maxSocketPath is the longest path a Linux sockaddr_un can hold
 	// (sun_path is 108 bytes including the terminating NUL).
 	maxSocketPath = 107
@@ -58,6 +61,19 @@ func ResolvePaths(getenv func(string) string) (Paths, error) {
 	if len(p.Socket) > maxSocketPath {
 		return Paths{}, fmt.Errorf("%w: %d bytes, limit %d", ErrPathTooLong, len(p.Socket), maxSocketPath)
 	}
+	return p, nil
+}
+
+// ResolveMountPaths returns the runtime paths of the mount helper (D27). It
+// shares the daemon's directory, with its own socket and lock.
+func ResolveMountPaths(getenv func(string) string) (Paths, error) {
+	p, err := ResolvePaths(getenv)
+	if err != nil {
+		return Paths{}, err
+	}
+	// Same length as the daemon's paths or shorter: already checked.
+	p.Socket = filepath.Join(p.Dir, mountSocketName)
+	p.Lock = filepath.Join(p.Dir, mountLockName)
 	return p, nil
 }
 
