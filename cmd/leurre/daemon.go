@@ -108,7 +108,7 @@ func loadTraps(ctx context.Context, cfg daemonConfig, logger *slog.Logger) (matc
 func protectedPaths(getenv func(string) string, paths ipc.Paths) (out, skipped []string) {
 	out = []string{paths.Dir}
 	if home := getenv("HOME"); filepath.IsAbs(home) {
-		for _, p := range []string{".config/leurre", ".local/share/leurre", ".local/state/leurre", ".config/systemd/user/leurre.service"} {
+		for _, p := range []string{".config/leurre", ".local/share/leurre", ".local/state/leurre", ".config/systemd/user/leurre.service", ".config/systemd/user/leurre-mount.service"} {
 			out = append(out, filepath.Join(home, p))
 		}
 	} else {

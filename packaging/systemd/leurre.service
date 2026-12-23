@@ -7,6 +7,10 @@
 [Unit]
 Description=Leurre daemon: trap values and leak-path monitoring for AI agents
 Documentation=https://github.com/EleuchAhmed/leurre
+# Trap directories are mounted by a separate helper: every hardening option
+# below makes fusermount3 fail (D27).
+Wants=leurre-mount.service
+After=leurre-mount.service
 
 [Service]
 Type=notify

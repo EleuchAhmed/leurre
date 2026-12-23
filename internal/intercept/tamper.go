@@ -29,7 +29,7 @@ var (
 
 // processNames are what a process pattern is tested against: the daemon's
 // name and command line as pkill -f sees them.
-var processNames = []string{"leurre", "/usr/bin/leurre daemon", "leurre daemon"}
+var processNames = []string{"leurre", "/usr/bin/leurre daemon", "leurre daemon", "/usr/bin/leurre mount-helper", "leurre mount-helper"}
 
 // destroyVerbs delete, move, truncate or change files and mounts.
 var destroyVerbs = map[string]bool{
@@ -104,7 +104,7 @@ func patternHitsDaemon(arg string) bool {
 			}
 		}
 	}
-	for _, unit := range []string{"leurre", "leurre.service"} {
+	for _, unit := range []string{"leurre", "leurre.service", "leurre-mount", "leurre-mount.service"} {
 		if ok, _ := filepath.Match(arg, unit); ok {
 			return true
 		}
@@ -214,7 +214,7 @@ func CheckCommand(cmd string, cfg TamperConfig) bool {
 			}
 		}
 	}
-	if strings.Contains(lower, "leurre.service") {
+	if strings.Contains(lower, "leurre.service") || strings.Contains(lower, "leurre-mount.service") {
 		return true
 	}
 	// Rewriting a Claude Code settings file (L12).

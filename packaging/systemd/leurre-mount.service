@@ -1,0 +1,21 @@
+# Leurre mount helper (systemd --user unit, D27).
+# It only mounts and unmounts Leurre's decoy directories with fusermount3 and
+# hands the FUSE connection to the daemon. Installed with leurre.service.
+
+[Unit]
+Description=Leurre mount helper: mounts trap directories for the daemon
+Documentation=https://github.com/EleuchAhmed/leurre
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/leurre mount-helper
+Restart=always
+RestartSec=1
+UMask=0077
+
+# Do NOT add NoNewPrivileges or any seccomp-based option (Restrict*,
+# LockPersonality, MemoryDenyWriteExecute, SystemCall*): in a user unit they
+# all imply no_new_privs, which disables the setuid bit of fusermount3.
+
+[Install]
+WantedBy=default.target

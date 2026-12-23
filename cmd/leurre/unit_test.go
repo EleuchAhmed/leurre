@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-// TestSystemdUnit pins the settings D3 and D24 rely on.
-func TestSystemdUnit(t *testing.T) {
-	t.Parallel()
-	f, err := os.Open("../../packaging/systemd/leurre.service")
+// readUnit parses a unit file into "section.key" -> value.
+func readUnit(t *testing.T, name string) map[string]string {
+	t.Helper()
+	f, err := os.Open("../../packaging/systemd/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,37 @@ func TestSystemdUnit(t *testing.T) {
 	if err := sc.Err(); err != nil {
 		t.Fatal(err)
 	}
+	return got
+}
 
+// TestMountUnit: the helper must keep the setuid bit of fusermount3 working,
+// so none of the options that imply no_new_privs may appear (D27).
+func TestMountUnit(t *testing.T) {
+	t.Parallel()
+	got := readUnit(t, "leurre-mount.service")
+	for k, v := range map[string]string{
+		"Service.Type":      "notify",
+		"Service.ExecStart": "/usr/bin/leurre mount-helper",
+		"Service.Restart":   "always",
+		"Service.UMask":     "0077",
+	} {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+		}
+	}
+	for k := range got {
+		for _, bad := range []string{"NoNewPrivileges", "Restrict", "LockPersonality", "MemoryDenyWriteExecute", "SystemCall"} {
+			if strings.HasPrefix(k, "Service."+bad) {
+				t.Errorf("%s would stop fusermount3 from mounting", k)
+			}
+		}
+	}
+}
+
+// TestSystemdUnit pins the settings D3 and D24 rely on.
+func TestSystemdUnit(t *testing.T) {
+	t.Parallel()
+	got := readUnit(t, "leurre.service")
 	want := map[string]string{
 		"Service.Type":                    "notify",
 		"Service.ExecStart":               "/usr/bin/leurre daemon",
@@ -48,6 +78,8 @@ func TestSystemdUnit(t *testing.T) {
 		"Service.UMask":                   "0077",
 		"Service.NoNewPrivileges":         "yes",
 		"Service.RestrictAddressFamilies": "AF_UNIX",
+		"Unit.Wants":                      "leurre-mount.service",
+		"Unit.After":                      "leurre-mount.service",
 		"Install.WantedBy":                "default.target",
 	}
 	for k, v := range want {
