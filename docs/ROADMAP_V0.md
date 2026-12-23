@@ -91,7 +91,9 @@ Acceptance: §7 "Exfiltration of a trap value via `curl`" (A1), "External image 
 - [ ] On read: hold the request, TID → TGID via `/proc/<tid>/status`, executable, command line and start time, walk up `PPid` to the agent; PID 0 → "unknown reader"
 - [ ] Known benign readers listed and recorded as information only (L6)
 - [ ] The daemon never reads its own mounts: shared exclusion used by every walker, with a test (rule 7)
-- [ ] Crash path: supervisor aborts the FUSE connection (`/sys/fs/fuse/connections/<n>/abort`) (L13)
+- [x] Mounting from the hardened daemon: separate mount helper that passes the FUSE connection (D27; `TestHardenedDaemon`)
+- [ ] Crash path (L13, corrected by D27): the kernel aborts the connection when the daemon dies; remove the dead mount at the next start, abort on shutdown if a request is stuck, test both a killed and a frozen daemon
+- [ ] `leurre traps enable|disable`: create and remove the decoy directory only after confirmation (rule 4); trap state in `leurre status`
 - [ ] Degraded mode without `/dev/fuse`: regular files + inotify, shown to the user
 - [ ] Tests skip cleanly without FUSE and always unmount in `t.Cleanup`
 

@@ -418,6 +418,32 @@ Any new dependency must be justified in an entry in this file.
 - Losing the master key (keyring reset, file deleted) changes every value: the daemon then regenerates the traps with new IDs and says so; old trap content becomes plain decoys that no longer match.
 - `go-keyring` brings `godbus/dbus/v5` (Linux) and `danieljoos/wincred` (Windows) as indirect dependencies.
 - New code: `internal/keys` (master key, subkeys), `internal/traps` (formats, generator, registry, placements). D5's "HMAC key in the system keyring" now means "derived from the master key in the keyring".
+
+## D27 — Mounting traps from a sandboxed daemon
+
+**Context.** D6 mounts traps with `fusermount3`, a setuid program. The daemon's systemd unit (D24) is hardened, and each of `NoNewPrivileges`, `RestrictAddressFamilies`, `LockPersonality`, `MemoryDenyWriteExecute`, `RestrictRealtime`, `RestrictSUIDSGID` and `SystemCallArchitectures` makes `fusermount3` fail with "Operation not permitted" (tested one by one, see Verifications): in a user unit they all set `no_new_privs`, which disables setuid. As shipped, the daemon could not mount anything. Decided with the user (December 23, 2026).
+
+**Decision.**
+- **A separate mount helper**, `leurre mount-helper` (user unit `leurre-mount.service`, without those options), runs `fusermount3` and passes the FUSE connection to the daemon with `SCM_RIGHTS`. The daemon keeps all its hardening and serves the connection through go-fuse's `/dev/fd/N` mountpoint.
+- **Own socket**: `$XDG_RUNTIME_DIR/leurre/mount.sock`, with its own lock and the checks of D24 (`0700` directory, `0600` socket, `SO_PEERCRED` on both sides). One JSON line of at most 8 KiB per connection, one connection at a time, 2 s to send it.
+- **Two operations only**, mount and unmount, on a directory of the fixed decoy list directly under `HOME`. To mount, it must also be an existing, empty, real directory of this user, outside any git repository. To unmount, it must carry a mount made by the helper. `fusermount3` is run from a fixed path, with an empty environment and fixed options (`ro,nosuid,nodev,noexec`).
+- **The helper keeps no copy of the connection**, so the kernel aborts it as soon as the daemon dies and releases blocked readers. What remains is a dead mount, removed with a lazy unmount at the next start. An explicit abort through `/sys/fs/fuse/connections` is only needed for a frozen daemon, which the watchdog (D24) already kills.
+- Refusals and logs never name the directory (A9).
+
+**Reasons.**
+- The daemon parses hostile input (rule 6); it is the process that needs the sandbox. `RestrictAddressFamilies=AF_UNIX` also enforces rule 5.
+- The helper is small, reads one short message and never opens untrusted files.
+
+**Rejected alternatives.**
+- Removing the hardening from the daemon: loses seven protections, including the one that enforces "no network".
+- Mounting before the sandbox applies (`ExecStartPre`): the connection cannot be passed on to the main process that way.
+- An unprivileged user namespace: the mount would not be visible to the agents.
+
+**Consequences.**
+- One more unit and process. Without the helper, the daemon falls back to the degraded mode of D6.
+- Any process of the user can ask the helper for a mount. It gains nothing: it can already run `fusermount3` itself, except from its own `no_new_privs` sandbox, where it gets at most an empty decoy directory to serve (L22).
+- `mount` and `/proc/self/mountinfo` list the trap directory as a FUSE mount (source `backup`), even though `ls` shows nothing (A9).
+- This refines D6: "the monitoring service aborts the connection" becomes the automatic abort above.
 ---
 
 ## Verifications performed (December 18, 2026; Claude Code hooks: December 21, 2026)
@@ -442,6 +468,9 @@ Any new dependency must be justified in an entry in this file.
 | Claude Code matchers | ✅ `"*"`, `""` or no matcher match every tool, MCP included; exec form (`command` + `args`) runs without a shell | Install with `matcher: "*"` in exec form (D25) |
 | Claude Code `disableAllHooks` across files | ✅ **Real test** (Claude Code 2.1.353, `claude -p`, throwaway `CLAUDE_CONFIG_DIR`, Dec 21, 2026): a `PreToolUse` hook in the user `settings.json` stops running when the project `.claude/settings.json` **or** `.claude/settings.local.json` sets `disableAllHooks: true`; it runs with `false` (control). No trust prompt in `-p` mode: the project file alone is enough | D25 rule confirmed: `disableAllHooks` is refused in every settings file (L12) |
 | Claude Code `Edit` quote matching | ✅ **Real test** (same setup): an `old_string` with straight quotes (0x22) matched a file with curly quotes, and the new text was written with curly quotes. `Edit` matching is looser than bytes | D25 rule confirmed: on a settings file with Leurre entries, an edit that cannot be reproduced byte for byte is refused |
+| `fusermount3` under systemd hardening | ✅ **Real test** (systemd 259, WSL2 kernel 6.6, Dec 23, 2026): a user unit with any one of the seven options listed in D27 cannot mount; with `UMask` alone it can. Repeated by `TestHardenedDaemon` | Separate mount helper (D27) |
+| FUSE connection after the daemon's death | ✅ **Real test** (same setup): after `SIGKILL`, a reader blocked in `read` was released within 0.5 s with "Transport endpoint is not connected"; the dead mount stays until unmounted. Writing to `/sys/fs/fuse/connections/<n>/abort` works without root | No supervisor needed for a crash (D27, L13) |
+| go-fuse on an inherited connection | ✅ `/dev/fd/N` mountpoint documented and tested upstream (v2.12.1); go-fuse cannot unmount it itself | Unmount through the helper (D27) |
 
 **Not re-verified (widely documented, stable tools):** GoReleaser, cosign, SLSA, `modernc.org/sqlite`, `go-keyring`, `hujson`, FUSE `allow_other` option.
 
