@@ -379,6 +379,45 @@ Any new dependency must be justified in an entry in this file.
 - Reported bugs where a `deny` was ignored (some MCP and ExitPlanMode cases, older versions) mean deny enforcement must be retested on each supported Claude Code version (lab, M13).
 - The roadmap item "trap value or external image URL → critical alert" becomes "trap value → critical, external image → warning".
 
+
+## D26 — Trap values derived from a master key
+
+**Context.** M4 creates the trap values. The daemon must rebuild its fingerprints (D5) at every start, so it needs every trap value, yet rule 2 forbids keeping a value anywhere but in the trap itself, and the database comes only in M8. D5 and D8 put "a key" in the keyring without saying how the HMAC key, the trap values and the store relate. Decided with the user (December 21, 2026): values are derived, not stored; v0 formats are AWS, GitHub, GitLab, Anthropic, OpenAI, Stripe, Slack and npm.
+
+**Decision.**
+- **One master key**: 32 random bytes (`crypto/rand`), stored in the system keyring through `go-keyring` (service `leurre`, account `master-key`, base64), each call bounded by a 3 s timeout (a locked or absent Secret Service must not hang the daemon). Without a usable keyring (headless Linux, WSL without Secret Service): a key file `$XDG_DATA_HOME/leurre/master.key` (default `~/.local/share/leurre`), directory `0700`, file `0600` created with `O_EXCL`, owner and mode checked at every read, symlinks refused. The fallback is a **visible warning**: daemon log at start and `leurre status`.
+- **Subkeys** with HKDF-SHA256 (standard library `crypto/hkdf`, Go ≥ 1.24), one `info` label each: `leurre/v1/fingerprint` (the D5 HMAC key), `leurre/v1/trap-values`, `leurre/v1/registry`, and later `leurre/v1/store` (M8). A subkey never serves two purposes.
+- **Trap values are derived**: each trap has a random ID (`t-` + 10 base32 characters); its value is built from the HKDF stream keyed by the trap-value key with the trap ID as `info`, by rejection sampling over each format's alphabet. Same key + same ID = same value, so **no value is ever stored**: the daemon recomputes them at start, and M5 renders them into the trap content on demand.
+- **Formats (v0)**, each format-valid, with its vendor prefix declared as boilerplate (D23):
+  - AWS: access key ID `AKIA` + 16 base32 characters, and a 40-character secret key (one trap, two values);
+  - GitHub classic PAT: `ghp_` + 30 base62 characters + 6-character base62 CRC32 checksum of those 30 characters (checksum scope from third-party validators, not an official spec);
+  - GitLab PAT: `glpat-` + 20 characters of `[A-Za-z0-9_-]`;
+  - Anthropic: `sk-ant-api03-` + 93 characters of `[A-Za-z0-9_-]` + `AA`;
+  - OpenAI: `sk-proj-` + 74 + `T3BlbkFJ` + 74 characters of `[A-Za-z0-9_-]`;
+  - Stripe: `sk_live_51` + 97 base62 characters;
+  - Slack: `xoxb-` + 12 digits + `-` + 13 digits + `-` + 24 base62 characters;
+  - npm: `npm_` + 30 base62 characters + 6-character base62 CRC32 checksum, as GitHub.
+  Every value contains a digit or a capital letter (D25); a draw that does not is redrawn from the same stream.
+- **Registry**: per trap, the ID, the kind, the placement and the creation time; **no value**. Until M8 it is a file `$XDG_DATA_HOME/leurre/traps.reg`, `0600`, sealed with XChaCha20-Poly1305 under the registry subkey (random 24-byte nonce, AAD `leurre-registry-v1`), written atomically (temporary file + rename in the same directory). M8 moves it into the store.
+- **Placements**: chosen at random per installation from lists of believable directory and file names under `HOME` (A9). A placement is refused if it, or any parent up to `HOME`, is inside a git repository (`.git` found by `Lstat`), if it already exists, or if it is a symlink. M4 only records placements; M5 creates the files (with the user's confirmation, rule 4).
+- **Protection of Leurre's private files**: the hook denies `Read`, `Grep`, `Glob` and other local tools aimed at Leurre's data and config directories, and the shell checks deny any command naming them or querying the keyring entry (`secret-tool`, `keyring`) for `leurre`.
+
+**Reasons.**
+- Deriving values removes the only copy that would otherwise exist outside the trap: nothing to leak from a backup, a log or the database.
+- One master key and labeled subkeys keep a single secret to protect and rotate, without reusing a key for two purposes.
+- The registry is encrypted because placements tell an attacker where the traps are (A9).
+- Format-valid values with real checksums pass the offline checks that scanners and attackers use to sort real keys from fakes.
+
+**Rejected alternatives.**
+- Random values stored encrypted: an encrypted copy of every value on disk, and one more key to manage, for no gain over derivation.
+- A key derived from a password: needs user interaction at every daemon start (D8 forbids it).
+- Storing values in the keyring: one entry per trap, slow, and visible to any same-user tool listing the keyring.
+
+**Consequences.**
+- **Whoever reads the master key can recompute every trap value** and tell traps from real secrets (A9). In standard mode a same-user agent can read the key file or query the keyring; the hook and shell checks make this harder, not impossible (accepted, R1). Hardened mode (D7, M12) runs the daemon as another user and closes it.
+- Losing the master key (keyring reset, file deleted) changes every value: the daemon then regenerates the traps with new IDs and says so; old trap content becomes plain decoys that no longer match.
+- `go-keyring` brings `godbus/dbus/v5` (Linux) and `danieljoos/wincred` (Windows) as indirect dependencies.
+- New code: `internal/keys` (master key, subkeys), `internal/traps` (formats, generator, registry, placements). D5's "HMAC key in the system keyring" now means "derived from the master key in the keyring".
 ---
 
 ## Verifications performed (December 18, 2026; Claude Code hooks: December 21, 2026)

@@ -1,6 +1,6 @@
 # THREAT_MODEL.md — Leurre
 
-> Version 0.4 — December 21, 2026. To be reviewed at each major version and each new building block.
+> Version 0.5 — December 21, 2026. To be reviewed at each major version and each new building block.
 
 This document covers two things:
 - **Part A**: the threats Leurre protects the user against (and how they can bypass Leurre).
@@ -113,6 +113,8 @@ Key points:
 | L17 | **Hook failure fails open**: the hook process is killed, crashes, hangs or prints invalid output; Claude Code then runs the tool call by default | M3 | Every check bypassed for that call | The hook turns its own errors into explicit decisions (it always answers and exits 0 once its arguments are valid); installed with `"onFailure": "block"` and a 5 s `timeout` (Claude Code ≥ 2.1.295, D25, M12) | Older Claude Code versions; reported bugs where a `deny` was ignored (some MCP and ExitPlanMode cases), to be retested per version in the lab; with `onFailure: block`, a broken binary blocks every tool |
 | L18 | **Hostile hook payload** (huge, deeply nested, duplicate fields, invalid UTF-8, a FIFO given as the settings path) | M2, M3 | Hook crash or hang, mixed-up fields, budget exceeded | 8 MiB read limit, depth 64, 1 M tokens, duplicate key fields rejected, unknown fields ignored, `transcript_path` never opened; settings files opened non-blocking, regular files only, 1 MiB; a payload that cannot be parsed is denied; `FuzzParseHookInput`, `FuzzCountLeurreHooks`, `FuzzCheckCommand` in CI | A parser bug not found by fuzzing |
 | L19 | **Repository that switches hooks off**: a cloned project ships `.claude/settings.json` or `settings.local.json` with `disableAllHooks: true` | M1, M2 | Leurre's hook never runs in sessions opened in that project, before any tool call (verified with Claude Code 2.1.353; `claude -p` shows no trust prompt) | The hook cannot see it (it is never called); scan and drift (M9, M10) must flag any project settings file that sets `disableAllHooks`; hardened mode installs Leurre's hook as a managed hook (D7) | Until M9/M10, not detected; whether a project `disableAllHooks` also switches off **managed** hooks is not verified |
+| L20 | **Master key read by a same-user process**: key file (fallback) or keyring entry | M3 | It can recompute every trap value and tell traps from real secrets (A9) | Hook denies tool calls naming Leurre's data/config directories or querying its keyring entry, even with the daemon down; key file `0600`, `O_NOFOLLOW`, owner checked; `leurre status` warns when the key is in a file (D26); **hardened mode** (D7) | Obfuscated commands, recursive searches that include hidden files; keyring readable by any same-user process once unlocked |
+| L21 | **Registry corrupted or deleted** to make the daemon create new traps, so values the agent already read stop matching | M3 | Traps silently neutralized after a restart | Writes to Leurre's data directory denied (L1); the daemon logs the regeneration; alert in M10 | A modification that gets past the shell checks; regeneration happens at the next start |
 
 ## 6. Accepted risks
 
@@ -142,6 +144,8 @@ Each of these risks must be **shown to the user** in the report.
 | Agent editing the Leurre entry (matcher, binary path, `onFailure`) without removing it | L12 | Edit refused |
 | Agent flooding the socket, then writing a trap value to a file | L15, A6 | Write refused while the daemon is busy |
 | Agent running `leurre hook` itself to test a value | A9 | Command refused |
+| Agent reading the master key file or the trap registry, or querying the keyring entry | L20 | Tool call refused, also with the daemon down |
+| No trap value in any file, log or status output after the daemon creates its traps | L5, rule 2 | Test passes (`TestDaemonTrapValuesNeverStored`) |
 | Project settings with `disableAllHooks` in a scanned repository | L19 | Reported by the scan and by drift (M9, M10) |
 | Hook process timing out or crashing | L17 | Tool call refused (`onFailure: block`) |
 | Daemon down during a session | L1 | Shell, web, MCP and unknown tools refused; local reads and edits allowed (D4) |

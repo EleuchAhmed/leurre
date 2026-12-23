@@ -16,7 +16,8 @@ paths:
 
 **Trap values (D5)**
 - Never written in plaintext anywhere except inside the trap itself (the FUSE-served file or the opt-in fake profile).
-- The daemon keeps only **HMAC-SHA256 fingerprints of every 12-character window**. The HMAC key comes from the keyring (`go-keyring`), never from a file in the repo or an env var in tests. Tests inject a fixed key.
+- The daemon keeps only **HMAC-SHA256 fingerprints of every 12-character window**. The HMAC key is an HKDF subkey of the master key (keyring via `go-keyring`, or a `0600` key file with a warning; D26), never a file in the repo or an env var in tests. Tests inject a fixed key.
+- **Trap values are derived** from the trap-value subkey and the trap ID (D26) and never stored: the registry holds ID, kind and placement only.
 - Before matching, the input is **normalized**: decode base64-, hex- and URL-encoded-looking runs, plus the reversed string. Then every 12-character window is hashed and looked up.
 - A match returns the **trap ID** only. Reports reference trap IDs, never values.
 - Use constant-time comparison where fingerprints are compared one to one (`hmac.Equal`).

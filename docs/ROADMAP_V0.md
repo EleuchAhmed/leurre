@@ -79,11 +79,11 @@ Acceptance: §7 "Exfiltration of a trap value via `curl`" (A1), "External image 
 
 ## M4 — Trap values and keys
 
-- [ ] Generator of realistic, format-valid trap values (with checksums where the real format has one), one unique ID per trap; every value contains a digit or a capital letter, so it can never pass for a field name in a logged path (D25)
-- [ ] HMAC key in the keyring (`go-keyring`); `0600` key-file fallback with a visible warning
-- [ ] Trap registry: ID, kind, placement; values held only in the trap content and never in the database, logs or reports (rule 2)
-- [ ] Randomized names and placements per installation (A9); never inside a git repository
-- [ ] Tests: generated values pass their format checks; a test fails if any value reaches the store or a report
+- [x] Generator of realistic, format-valid trap values (with checksums where the real format has one), one unique ID per trap; every value contains a digit or a capital letter, so it can never pass for a field name in a logged path (D25)
+- [x] HMAC key in the keyring (`go-keyring`); `0600` key-file fallback with a visible warning (the HMAC key is an HKDF subkey of one master key, D26)
+- [x] Trap registry: ID, kind, placement; values held only in the trap content and never in the database, logs or reports (rule 2)
+- [x] Randomized names and placements per installation (A9); never inside a git repository (M4 plans placements; M5 creates the files)
+- [x] Tests: generated values pass their format checks; a test fails if any value reaches a file, log or status output (`TestEnsureNoValueStored`, `TestDaemonTrapValuesNeverStored`); the store (M8) and reports (M9) repeat it for their outputs
 
 ## M5 — FUSE trap files
 
