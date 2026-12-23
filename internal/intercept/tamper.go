@@ -3,6 +3,7 @@ package intercept
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -185,8 +186,9 @@ func CheckCommand(cmd string, cfg TamperConfig) bool {
 				}
 			}
 			// Running `leurre hook` by hand asks the daemon whether a value
-			// is a trap without a visible refusal (A9).
-			if name == "leurre" && i+1 < len(seg) && seg[i+1] == "hook" {
+			// is a trap without a visible refusal; `leurre traps` says where
+			// the trap files are and turns them off (A9, L1).
+			if name == "leurre" && i+1 < len(seg) && slices.Contains([]string{"hook", "traps", "mount-helper"}, seg[i+1]) {
 				return true
 			}
 		}

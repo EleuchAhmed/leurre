@@ -66,6 +66,7 @@ func newRootCmd(getenv func(string) string) *cobra.Command {
 		stubCmd("scan", "Map the weighted leak paths of the installed AI agents"),
 		stubCmd("drill", "Run a dry-run injection drill (v1)"),
 		newStatusCmd(getenv),
+		newTrapsCmd(getenv),
 	)
 	return root
 }
