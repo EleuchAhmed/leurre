@@ -87,6 +87,7 @@ Acceptance: §7 "Exfiltration of a trap value via `curl`" (A1), "External image 
 
 ## M5 — FUSE trap files
 
+- [x] Realistic file content per kind and file name, rendered on demand from the key and the trap ID, varied per trap, never stored or printed (D26, A9; `TestRenderEveryFile`, `TestContentNeverPrinted`)
 - [ ] go-fuse v2 mount directly on decoy directories, no symlinks (D6)
 - [ ] On read: hold the request, TID → TGID via `/proc/<tid>/status`, executable, command line and start time, walk up `PPid` to the agent; PID 0 → "unknown reader"
 - [ ] Known benign readers listed and recorded as information only (L6)
