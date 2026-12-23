@@ -213,16 +213,12 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 	}
 	logger.InfoContext(ctx, "daemon: listening", "socket", paths.Socket, "peer_mode", policy.Mode())
 
-	var serveErr error
-	select {
-	case <-ctx.Done():
-	case serveErr = <-served:
-	}
+	serveErr, finished := awaitStop(ctx, served)
 	if err := ipc.Notify(context.WithoutCancel(ctx), getenv, "STOPPING=1"); err != nil {
 		logger.WarnContext(ctx, "daemon: stopping notification failed", "err", err)
 	}
 	cancel()
-	if serveErr == nil {
+	if !finished {
 		serveErr = <-served
 	}
 	wg.Wait()
@@ -231,6 +227,18 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 		return fmt.Errorf("daemon: %w", serveErr)
 	}
 	return nil
+}
+
+// awaitStop waits for the stop signal or the end of the server. Serve also
+// ends when ctx is canceled, so both can be ready together: finished tells
+// whether its only result was received, and must not be waited for again.
+func awaitStop(ctx context.Context, served <-chan error) (err error, finished bool) {
+	select {
+	case <-ctx.Done():
+		return nil, false
+	case err := <-served:
+		return err, true
+	}
 }
 
 // selfCheck is the watchdog's health test (D24, L16): the socket path must

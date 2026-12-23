@@ -280,3 +280,27 @@ func TestDaemonBadWatchdogIsLogged(t *testing.T) {
 		t.Fatalf("bad WATCHDOG_USEC not logged: %s", logs.String())
 	}
 }
+
+// TestAwaitStop: when the server ends without error as the stop signal
+// arrives, its result is reported as received; waiting for a second one
+// would hang the daemon at shutdown.
+func TestAwaitStop(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	received := 0
+	for range 200 { // select picks at random when both are ready
+		served := make(chan error, 1)
+		served <- nil
+		err, finished := awaitStop(ctx, served)
+		if err != nil || finished != (len(served) == 0) {
+			t.Fatalf("err %v, finished %v, %d results left", err, finished, len(served))
+		}
+		if finished {
+			received++
+		}
+	}
+	if received == 0 || received == 200 {
+		t.Errorf("only one outcome was exercised (%d/200)", received)
+	}
+}
