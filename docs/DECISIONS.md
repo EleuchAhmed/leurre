@@ -444,6 +444,30 @@ Any new dependency must be justified in an entry in this file.
 - Any process of the user can ask the helper for a mount. It gains nothing: it can already run `fusermount3` itself, except from its own `no_new_privs` sandbox, where it gets at most an empty decoy directory to serve (L22).
 - `mount` and `/proc/self/mountinfo` list the trap directory as a FUSE mount (source `backup`), even though `ls` shows nothing (A9).
 - This refines D6: "the monitoring service aborts the connection" becomes the automatic abort above.
+
+## D28 — Details of the trap files
+
+**Context.** D6 chose FUSE with a degraded mode, without saying how the user agrees, how a reader is named, or what the daemon does when a mount disappears (M5).
+
+**Decision.**
+- **Consent (rule 4)**: `leurre traps enable` shows the directory and creates it only after the user types `yes`; there is no option to skip the question. The answer is stored in the encrypted registry (`files`). If the planned directory was taken meanwhile, another one is chosen: an existing directory is never used. `leurre traps disable` removes the directory, unless it holds files that are not Leurre's. The hook denies `leurre traps` to agents, since it says where the traps are.
+- **Reader**: thread → process (`Tgid`) → parents, up to a known agent, 64 levels at most. A parent that started after its child is a reused PID: the chain stops and is marked partial. An agent is recognized by its install path, name or script. Command lines may hold real secrets: at most four arguments are kept in memory, never logged or serialized (rule 1).
+- **Bounded hold**: a read waits at most 250 ms for the lookup, 8 lookups at once; beyond that the reader is "unknown" and is served.
+- **Classes**: `agent`, `benign` (a known indexer, backup, antivirus or search tool installed under `/usr`, with a complete chain and no agent above it), `other`, `unknown`. All are information, never an alert (L6). `grep` run by an agent is `agent`, not `benign`.
+- **Opens are what is reported**, not only reads: `splice` and `mmap` use the page cache even with direct I/O, so another reader of a file already open can get its content without any read reaching the daemon (observed, see Verifications). Every reader must open the file first, and the daemon answers every open. A process reading through a descriptor it was given is reported at its first read. At most 20 events are logged per second, the rest are counted.
+- **Degraded mode**: files `0600` written at start, watched with inotify, removed at stop. A file is overwritten or deleted only if its content is exactly the trap's.
+- **State** in `leurre status`: off, on, degraded, lost (unmounted, cut, or a file changed: possible tampering) or failed. The daemon does not remount by itself; the reaction belongs to the guard (M10).
+- **Rule 7**: `traps.Exclusion` is the only way for daemon code to walk directories.
+
+**Reasons.** A flood or a stuck `/proc` read must not freeze programs (L13). A trap that comes back silently would hide the tampering.
+
+**Rejected alternatives.** Reading the reader's environment to find an agent whose process has exited: environments hold real secrets (rule 1). A `--yes` option: an agent could use it.
+
+**Consequences.**
+- Names can be forged: a process of the same user can call itself `claude`, or detach from its parent so that no agent is found. The reader is an indication, not proof.
+- Opening a trap without reading it is reported as a read. A process given a descriptor can stay unseen if it reads only through the cache; the opener is still reported.
+- In degraded mode a crashed daemon leaves the trap files on disk until the next start; they are decoys, so nothing real is exposed.
+- One decoy directory holds all eight kinds, with names from a public list: a reader of this source can recognize it (A9).
 ---
 
 ## Verifications performed (December 18, 2026; Claude Code hooks: December 21, 2026)
@@ -471,6 +495,8 @@ Any new dependency must be justified in an entry in this file.
 | `fusermount3` under systemd hardening | ✅ **Real test** (systemd 259, WSL2 kernel 6.6, Dec 23, 2026): a user unit with any one of the seven options listed in D27 cannot mount; with `UMask` alone it can. Repeated by `TestHardenedDaemon` | Separate mount helper (D27) |
 | FUSE connection after the daemon's death | ✅ **Real test** (same setup): after `SIGKILL`, a reader blocked in `read` was released within 0.5 s with "Transport endpoint is not connected"; the dead mount stays until unmounted. Writing to `/sys/fs/fuse/connections/<n>/abort` works without root | No supervisor needed for a crash (D27, L13) |
 | go-fuse on an inherited connection | ✅ `/dev/fd/N` mountpoint documented and tested upstream (v2.12.1); go-fuse cannot unmount it itself | Unmount through the helper (D27) |
+| FUSE direct I/O and `splice` | ⚠️ **Real test** (kernel 6.6 WSL2, uutils `cat` 0.10, Dec 23, 2026): with `FOPEN_DIRECT_IO`, in 37 of 48 stress runs (5 rounds of 3 reads, some concurrent), at least one `cat` got the full content without a `READ` reaching the daemon; none missed in 72 runs once opens were reported. The page cache through `splice` is the likely path, not traced | Report opens (D28, `TestCachedReadersSeen`) |
+| Claude Code's process name | ✅ **Real test** (2.1.355, native install, Dec 23, 2026): name `claude`, but executable `~/.local/share/claude/versions/2.1.355`, so its base name is the version; executables of root's processes are not readable | Agents are recognized by path and name (D28) |
 
 **Not re-verified (widely documented, stable tools):** GoReleaser, cosign, SLSA, `modernc.org/sqlite`, `go-keyring`, `hujson`, FUSE `allow_other` option.
 

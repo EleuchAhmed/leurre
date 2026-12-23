@@ -116,6 +116,7 @@ Key points:
 | L20 | **Master key read by a same-user process**: key file (fallback) or keyring entry | M3 | It can recompute every trap value and tell traps from real secrets (A9) | Hook denies tool calls naming Leurre's data/config directories or querying its keyring entry, even with the daemon down; key file `0600`, `O_NOFOLLOW`, owner checked; `leurre status` warns when the key is in a file (D26); **hardened mode** (D7) | Obfuscated commands, recursive searches that include hidden files; keyring readable by any same-user process once unlocked |
 | L21 | **Registry corrupted or deleted** to make the daemon create new traps, so values the agent already read stop matching | M3 | Traps silently neutralized after a restart | Writes to Leurre's data directory denied (L1); the daemon logs the regeneration; alert in M10 | A modification that gets past the shell checks; regeneration happens at the next start |
 | L22 | **Misuse of the mount helper**: a same-user process asks it to mount or unmount, floods it, or impersonates it | M3 | Trap detached; a directory served by the attacker; no traps after a restart | Only the fixed decoy names under `HOME`, empty real directories of this user, never over existing files; only the helper's own mounts can be detached; fixed `fusermount3` path, options and empty environment; `SO_PEERCRED` on both sides; bounded message and time; `systemctl` and `pkill` aimed at the helper denied by the hook; `FuzzDecodeMessages`, `FuzzFindMount` in CI (D27) | In standard mode the same user can detach a trap, through the helper or with `fusermount3 -u` directly: detected by the guard (M10), not prevented (R1). A flood delays mounting (degraded mode) |
+| L23 | **Reader that hides or lies**: an agent's subprocess detaches from it, renames itself, reads from another namespace, or floods reads | M3 | Read attributed to nobody, or to the wrong program; log flooded | Start times checked against PID reuse; "benign" only for programs under `/usr` with a complete chain; everything else stays visible as other, unknown or partial; lookups and log lines bounded; `FuzzParseProc`, `FuzzParseEvents` in CI (D28) | A detached or renamed reader is not linked to its agent. The trap value itself is still caught when it is used (A1, A3) |
 
 ## 6. Accepted risks
 
@@ -147,7 +148,10 @@ Each of these risks must be **shown to the user** in the report.
 | Agent running `leurre hook` itself to test a value | A9 | Command refused |
 | Agent reading the master key file or the trap registry, or querying the keyring entry | L20 | Tool call refused, also with the daemon down |
 | Mount helper asked for a directory that is not a decoy, not empty, a symlink or in a git repository | L22 | Refused (`TestMountRefused`) |
-| Daemon killed while its trap is mounted | L13 | Readers get an error, not a freeze; the dead mount is removed (`TestHardenedDaemon`) |
+| Daemon killed or frozen while its trap is mounted | L13 | Readers get an error once it is dead, not a freeze; the next start recovers (`TestHardenedDaemon`, `TestTrapFilesEndToEnd`) |
+| `grep` run by an agent reads a trap | L6, L23 | Recorded as the agent, not as benign (`TestIdentify`) |
+| Trap directory unmounted behind the daemon's back | L1, L22 | Status "lost" and a warning (`TestUnmountIsReported`) |
+| Agent running `leurre traps` | A9, L1 | Command refused |
 | No trap value in any file, log or status output after the daemon creates its traps | L5, rule 2 | Test passes (`TestDaemonTrapValuesNeverStored`) |
 | Project settings with `disableAllHooks` in a scanned repository | L19 | Reported by the scan and by drift (M9, M10) |
 | Hook process timing out or crashing | L17 | Tool call refused (`onFailure: block`) |

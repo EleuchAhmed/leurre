@@ -88,15 +88,17 @@ Acceptance: §7 "Exfiltration of a trap value via `curl`" (A1), "External image 
 ## M5 — FUSE trap files
 
 - [x] Realistic file content per kind and file name, rendered on demand from the key and the trap ID, varied per trap, never stored or printed (D26, A9; `TestRenderEveryFile`, `TestContentNeverPrinted`)
-- [ ] go-fuse v2 mount directly on decoy directories, no symlinks (D6)
-- [ ] On read: hold the request, TID → TGID via `/proc/<tid>/status`, executable, command line and start time, walk up `PPid` to the agent; PID 0 → "unknown reader"
-- [ ] Known benign readers listed and recorded as information only (L6)
-- [ ] The daemon never reads its own mounts: shared exclusion used by every walker, with a test (rule 7)
+- [x] go-fuse v2 mount directly on decoy directories, no symlinks (D6)
+- [x] On read: hold the request, TID → TGID via `/proc/<tid>/status`, executable, command line and start time, walk up `PPid` to the agent; PID 0 → "unknown reader"
+- [x] Known benign readers listed and recorded as information only (L6)
+- [x] The daemon never reads its own mounts: shared exclusion used by every walker, with a test (rule 7)
 - [x] Mounting from the hardened daemon: separate mount helper that passes the FUSE connection (D27; `TestHardenedDaemon`)
-- [ ] Crash path (L13, corrected by D27): the kernel aborts the connection when the daemon dies; remove the dead mount at the next start, abort on shutdown if a request is stuck, test both a killed and a frozen daemon
-- [ ] `leurre traps enable|disable`: create and remove the decoy directory only after confirmation (rule 4); trap state in `leurre status`
-- [ ] Degraded mode without `/dev/fuse`: regular files + inotify, shown to the user
-- [ ] Tests skip cleanly without FUSE and always unmount in `t.Cleanup`
+- [x] Crash path (L13, corrected by D27): the kernel aborts the connection when the daemon dies; remove the dead mount at the next start, abort on shutdown if a request is stuck, test both a killed and a frozen daemon
+- [x] `leurre traps enable|disable`: create and remove the decoy directory only after confirmation (rule 4); trap state in `leurre status`
+- [x] Degraded mode without `/dev/fuse`: regular files + inotify, shown to the user
+- [x] Tests skip cleanly without FUSE and always unmount in `t.Cleanup`
+
+Acceptance: `TestTrapFilesEndToEnd` (real helper and daemon: consent, read, daemon killed, frozen, restarted, disabled), `TestFuseService`, `TestExclusionOnLiveMount`, `TestDegradedMode`, `TestIdentify` (D28). Known limits: names can be forged, and an agent that detaches its reader is not found.
 
 ## M6 — Definitions and collectors
 
