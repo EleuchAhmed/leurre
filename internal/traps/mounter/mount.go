@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -41,13 +42,13 @@ func Mount(ctx context.Context, home, dir string) (*os.File, error) {
 		return nil, &RefusedError{CodeNotAllowed}
 	}
 	// Before any access to dir: a live or dead mount could block or fail.
-	ours, other, err := isMounted(ctx, dir)
+	m, err := isMounted(ctx, dir)
 	switch {
 	case err != nil:
 		return nil, err
-	case ours:
+	case m.ours:
 		return nil, &RefusedError{CodeAlreadyMounted}
-	case other:
+	case m.other:
 		return nil, &RefusedError{CodeNotAllowed}
 	}
 	if err := checkTarget(home, dir); err != nil {
@@ -80,14 +81,40 @@ func Unmount(ctx context.Context, home, dir string) error {
 	if !traps.IsDecoyDir(home, dir) {
 		return &RefusedError{CodeNotAllowed}
 	}
-	ours, _, err := isMounted(ctx, dir)
+	m, err := isMounted(ctx, dir)
 	if err != nil {
 		return err
 	}
-	if !ours {
+	if !m.ours {
 		return &RefusedError{CodeNotMounted}
 	}
 	return fusermount(ctx, dir, nil, "-u", "-z", "--", dir)
+}
+
+// Abort cuts the FUSE connection of Leurre's mount on dir: every blocked
+// reader gets an error at once (L13). It needs no privilege and works from
+// the sandboxed daemon. The mount itself stays until Unmount.
+func Abort(ctx context.Context, home, dir string) error {
+	if !traps.IsDecoyDir(home, dir) {
+		return &RefusedError{CodeNotAllowed}
+	}
+	m, err := isMounted(ctx, dir)
+	if err != nil {
+		return err
+	}
+	n, err := strconv.ParseUint(m.conn, 10, 32)
+	if !m.ours || err != nil {
+		return &RefusedError{CodeNotMounted}
+	}
+	f, err := os.OpenFile(fmt.Sprintf("/sys/fs/fuse/connections/%d/abort", n), os.O_WRONLY, 0)
+	if err != nil {
+		return fmt.Errorf("abort FUSE connection: %w", err)
+	}
+	_, err = f.WriteString("1")
+	if err := errors.Join(err, f.Close()); err != nil {
+		return fmt.Errorf("abort FUSE connection: %w", err)
+	}
+	return nil
 }
 
 // checkTarget requires an existing, empty, real directory of this user,

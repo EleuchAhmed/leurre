@@ -52,7 +52,8 @@ func PlanPlacements(ctx context.Context, home string, kinds []Kind) (map[Kind]st
 			return nil, fmt.Errorf("plan placements: %w", err)
 		}
 		dir := filepath.Join(home, decoyDirs[i])
-		if CheckPlacementDir(home, dir) != nil {
+		// An existing directory is the user's: a mount would hide its files.
+		if exists(dir) || CheckPlacementDir(home, dir) != nil {
 			continue
 		}
 		out := make(map[Kind]string, len(kinds))

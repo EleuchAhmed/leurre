@@ -21,6 +21,7 @@ type BaseHandler struct {
 	// KeyStorage and Traps are reported by status (D26).
 	KeyStorage string
 	Traps      int
+	TrapFiles  func(context.Context) TrapFiles // nil: not reported
 }
 
 // Handle implements Handler.
@@ -33,6 +34,10 @@ func (h *BaseHandler) Handle(ctx context.Context, req Request) Response {
 		if h.Now != nil {
 			now = h.Now
 		}
+		var files TrapFiles
+		if h.TrapFiles != nil {
+			files = h.TrapFiles(ctx)
+		}
 		return Response{OK: true, Status: &Status{
 			Protocol:      Version,
 			Version:       h.Version,
@@ -42,6 +47,7 @@ func (h *BaseHandler) Handle(ctx context.Context, req Request) Response {
 			PeerMode:      h.PeerMode,
 			KeyStorage:    h.KeyStorage,
 			Traps:         h.Traps,
+			TrapFiles:     files,
 		}}
 	case TypeCheck:
 		if h.Checker == nil || req.Check == nil {

@@ -145,7 +145,7 @@ func startHelper(t *testing.T, cred ipc.PeerCredFunc) env {
 	e.dir = filepath.Join(e.home, decoyName)
 	t.Cleanup(func() {
 		// Never walk into a mount: remove only once it is gone.
-		if ours, _, err := isMounted(context.Background(), e.dir); err != nil || ours {
+		if ours, err := IsMounted(context.Background(), e.dir); err != nil || ours {
 			if err := Unmount(context.Background(), e.home, e.dir); err != nil {
 				t.Errorf("cleanup: %v", err)
 				return
@@ -407,9 +407,9 @@ func TestFindMount(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			o, x, err := findMount(strings.NewReader(tt.table), tt.dir)
-			if err != nil || o != tt.ours || x != tt.other {
-				t.Errorf("got %v %v %v, want %v %v", o, x, err, tt.ours, tt.other)
+			m, err := findMount(strings.NewReader(tt.table), tt.dir)
+			if err != nil || m.ours != tt.ours || m.other != tt.other || m.ours != (m.conn != "") {
+				t.Errorf("got %+v %v, want %v %v", m, err, tt.ours, tt.other)
 			}
 		})
 	}
@@ -419,7 +419,7 @@ func FuzzFindMount(f *testing.F) {
 	f.Add("90 22 0:50 / /h ro - fuse backup ro\n", "/h")
 	f.Add(" - \n", "")
 	f.Fuzz(func(t *testing.T, table, dir string) {
-		if ours, other, _ := findMount(strings.NewReader(table), dir); ours && other {
+		if m, _ := findMount(strings.NewReader(table), dir); m.ours && m.other {
 			t.Error("a mount cannot be both ours and another's")
 		}
 	})

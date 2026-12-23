@@ -87,6 +87,29 @@ type Status struct {
 	// warning, D26), or "" when no key is loaded. Traps is the number of trap values registered.
 	KeyStorage string `json:"key_storage"`
 	Traps      int    `json:"traps"`
+	// TrapFiles is how the trap files are served, "" from a daemon that has
+	// none configured.
+	TrapFiles TrapFiles `json:"trap_files,omitempty"`
+}
+
+// TrapFiles is the state of the trap files (D28).
+type TrapFiles string
+
+// Trap file states.
+const (
+	TrapFilesOff      TrapFiles = "off"      // not enabled by the user
+	TrapFilesFuse     TrapFiles = "fuse"     // readers are identified
+	TrapFilesDegraded TrapFiles = "degraded" // reads seen, reader unknown
+	TrapFilesLost     TrapFiles = "lost"     // stopped working: possible tampering
+	TrapFilesFailed   TrapFiles = "failed"   // could not start
+)
+
+func (s TrapFiles) valid() bool {
+	switch s {
+	case "", TrapFilesOff, TrapFilesFuse, TrapFilesDegraded, TrapFilesLost, TrapFilesFailed:
+		return true
+	}
+	return false
 }
 
 // PeerMode says which client UIDs the daemon accepts.
@@ -232,7 +255,7 @@ func DecodeResponse(line []byte) (Response, error) {
 	}
 	if st := resp.Status; st != nil {
 		if st.Version == "" || !validID(st.Version) || (st.PeerMode != PeerSameUID && st.PeerMode != PeerAllowList) ||
-			(st.KeyStorage != "" && st.KeyStorage != "keyring" && st.KeyStorage != "file") || st.Traps < 0 {
+			(st.KeyStorage != "" && st.KeyStorage != "keyring" && st.KeyStorage != "file") || st.Traps < 0 || !st.TrapFiles.valid() {
 			return Response{}, fmt.Errorf("%w: invalid status", ErrMalformed)
 		}
 	}
@@ -289,7 +312,7 @@ var (
 	}
 	responseSchema = schema{
 		"v": nil, "id": nil, "ok": nil,
-		"status":  {"protocol": nil, "version": nil, "pid": nil, "started_at": nil, "uptime_s": nil, "peer_mode": nil, "key_storage": nil, "traps": nil},
+		"status":  {"protocol": nil, "version": nil, "pid": nil, "started_at": nil, "uptime_s": nil, "peer_mode": nil, "key_storage": nil, "traps": nil, "trap_files": nil},
 		"verdict": {"decision": nil, "reason": nil, "alerts": {"severity": nil, "kind": nil}},
 		"error":   {"code": nil, "msg": nil},
 	}

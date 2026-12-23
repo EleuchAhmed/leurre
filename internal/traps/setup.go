@@ -16,7 +16,8 @@ import (
 type Setup struct {
 	Registry Registry
 	Match    []match.Trap
-	Created  bool // a new registry was created at this start
+	Created  bool   // a new registry was created at this start
+	ValueKey []byte // trap-value subkey, for Render
 }
 
 // Ensure loads the registry from dataDir, or creates one trap per kind with
@@ -63,7 +64,7 @@ func Ensure(ctx context.Context, m *keys.Master, dataDir, home string, logger *s
 		}
 		all = append(all, mt...)
 	}
-	return Setup{Registry: reg, Match: all, Created: created}, nil
+	return Setup{Registry: reg, Match: all, Created: created, ValueKey: genKey}, nil
 }
 
 // newRegistry creates one trap per kind, placed in one decoy directory.
@@ -82,4 +83,20 @@ func newRegistry(ctx context.Context, home string) (Registry, error) {
 		reg.Traps = append(reg.Traps, Trap{ID: id, Kind: k, Placement: places[k], Created: now})
 	}
 	return reg, nil
+}
+
+// Replan moves every trap to a new decoy directory. IDs, hence values, stay.
+func (r *Registry) Replan(ctx context.Context, home string) error {
+	kinds := make([]Kind, 0, len(r.Traps))
+	for _, t := range r.Traps {
+		kinds = append(kinds, t.Kind)
+	}
+	places, err := PlanPlacements(ctx, home, kinds)
+	if err != nil {
+		return err
+	}
+	for i := range r.Traps {
+		r.Traps[i].Placement = places[r.Traps[i].Kind]
+	}
+	return nil
 }

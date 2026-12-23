@@ -45,6 +45,23 @@ type Trap struct {
 type Registry struct {
 	Version int    `json:"version"`
 	Traps   []Trap `json:"traps"`
+	// Files is set once the user agreed to trap files in their home
+	// (`leurre traps enable`, rule 4). Without it only trap values exist.
+	Files bool `json:"files,omitempty"`
+}
+
+// Dir returns the decoy directory, which holds every trap.
+func (r Registry) Dir() (string, error) {
+	if len(r.Traps) == 0 {
+		return "", errors.New("no traps registered")
+	}
+	dir := filepath.Dir(r.Traps[0].Placement)
+	for _, t := range r.Traps {
+		if filepath.Dir(t.Placement) != dir {
+			return "", errors.New("traps are in several directories")
+		}
+	}
+	return dir, nil
 }
 
 func (r Registry) validate() error {
