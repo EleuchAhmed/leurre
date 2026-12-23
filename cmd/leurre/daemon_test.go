@@ -30,7 +30,8 @@ func runtimeEnv(t *testing.T) (func(string) string, string) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	return func(k string) string {
-		if k == "XDG_RUNTIME_DIR" {
+		switch k {
+		case "XDG_RUNTIME_DIR", "HOME": // HOME: traps and key file in the temporary dir
 			return dir
 		}
 		return ""

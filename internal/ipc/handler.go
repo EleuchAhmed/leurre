@@ -18,6 +18,9 @@ type BaseHandler struct {
 	PeerMode  PeerMode
 	Now       func() time.Time // nil: time.Now
 	Checker   Checker          // nil: check requests are refused
+	// KeyStorage and Traps are reported by status (D26).
+	KeyStorage string
+	Traps      int
 }
 
 // Handle implements Handler.
@@ -37,6 +40,8 @@ func (h *BaseHandler) Handle(ctx context.Context, req Request) Response {
 			StartedAt:     h.StartedAt.UTC().Truncate(time.Second),
 			UptimeSeconds: int64(now().Sub(h.StartedAt) / time.Second),
 			PeerMode:      h.PeerMode,
+			KeyStorage:    h.KeyStorage,
+			Traps:         h.Traps,
 		}}
 	case TypeCheck:
 		if h.Checker == nil || req.Check == nil {

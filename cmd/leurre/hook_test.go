@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -27,7 +28,15 @@ func (testKey) Key(context.Context) ([]byte, error) { return bytes.Repeat([]byte
 
 // TestMain lets the timing test run this test binary as the real `leurre`
 // process (LEURRE_TEST_MAIN=1), so the measured time includes process start.
+// noKeyring is a system keyring that is never usable: tests fall back to
+// the key file in their temporary HOME and never touch the real keyring.
+type noKeyring struct{}
+
+func (noKeyring) Get(string, string) (string, error) { return "", errors.New("test: no keyring") }
+func (noKeyring) Set(string, string, string) error   { return errors.New("test: no keyring") }
+
 func TestMain(m *testing.M) {
+	systemKeyring = noKeyring{}
 	if os.Getenv("LEURRE_TEST_MAIN") == "1" {
 		main()
 		os.Exit(0)

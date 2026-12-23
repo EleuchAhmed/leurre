@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -17,7 +16,9 @@ import (
 
 	"github.com/EleuchAhmed/leurre/internal/intercept"
 	"github.com/EleuchAhmed/leurre/internal/ipc"
+	"github.com/EleuchAhmed/leurre/internal/keys"
 	"github.com/EleuchAhmed/leurre/internal/match"
+	"github.com/EleuchAhmed/leurre/internal/traps"
 )
 
 // statusTimeout bounds `leurre status`; it is not on the hook path.
@@ -53,26 +54,52 @@ func toUIDs(in []uint) ([]uint32, error) {
 	return out, nil
 }
 
-// daemonConfig holds what runDaemon needs. traps and keys are injected by
-// tests; until M4 creates trap values, the daemon runs with no trap and an
-// in-memory random key (D25).
+// daemonConfig holds what runDaemon needs. Tests either inject traps and
+// a fingerprint key directly, or a fake keyring (D26 path).
 type daemonConfig struct {
-	getenv func(string) string
-	allow  []uint32
-	logOut io.Writer
-	traps  []match.Trap
-	keys   match.KeySource
+	getenv  func(string) string
+	allow   []uint32
+	logOut  io.Writer
+	traps   []match.Trap    // with keys: skip the master key and registry
+	keys    match.KeySource // with traps
+	keyring keys.Keyring    // nil: the system keyring
 }
 
-// randomKey is an HMAC key that lives in memory only.
-type randomKey struct{}
+// systemKeyring is the keyring the daemon uses. Tests replace it in
+// TestMain so that they never touch the user's real keyring.
+var systemKeyring keys.Keyring = keys.OSKeyring{}
 
-func (randomKey) Key(context.Context) ([]byte, error) {
-	k := make([]byte, 32)
-	if _, err := rand.Read(k); err != nil {
-		return nil, fmt.Errorf("random key: %w", err)
+// loadTraps returns the fingerprint key source, the trap values and the
+// key storage: from the master key and the trap registry (D26), unless a
+// test injected them.
+func loadTraps(ctx context.Context, cfg daemonConfig, logger *slog.Logger) (match.KeySource, []match.Trap, keys.Storage, error) {
+	if cfg.keys != nil {
+		return cfg.keys, cfg.traps, keys.StorageKeyring, nil
 	}
-	return k, nil
+	dataDir := keys.DataDir(cfg.getenv)
+	home := cfg.getenv("HOME")
+	if dataDir == "" || !filepath.IsAbs(home) {
+		return nil, nil, "", errors.New("daemon: HOME (or XDG_DATA_HOME) must be an absolute path")
+	}
+	kr := cfg.keyring
+	if kr == nil {
+		kr = systemKeyring
+	}
+	master, err := keys.Load(ctx, kr, dataDir)
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("daemon: master key: %w", err)
+	}
+	if master.Storage() == keys.StorageFile {
+		logger.WarnContext(ctx, "daemon: no usable system keyring; the master key is in a 0600 file in Leurre's data directory, readable by any process of this user (D26)")
+	}
+	setup, err := traps.Ensure(ctx, master, dataDir, home, logger)
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("daemon: traps: %w", err)
+	}
+	if setup.Created {
+		logger.InfoContext(ctx, "daemon: created new trap values", "traps", len(setup.Registry.Traps))
+	}
+	return keys.KeySource{Master: master, Label: keys.LabelFingerprint}, setup.Match, master.Storage(), nil
 }
 
 // protectedPaths lists Leurre's own files for the anti-tampering checks.
@@ -101,21 +128,19 @@ func protectedPaths(getenv func(string) string, paths ipc.Paths) (out, skipped [
 	return out, skipped
 }
 
+// countIDs counts distinct trap IDs (an AWS trap has two values).
+func countIDs(ts []match.Trap) int {
+	seen := map[match.TrapID]bool{}
+	for _, t := range ts {
+		seen[t.ID] = true
+	}
+	return len(seen)
+}
+
 // runDaemon serves the socket until ctx is canceled (SIGINT/SIGTERM).
 func runDaemon(ctx context.Context, cfg daemonConfig) error {
 	getenv, allow := cfg.getenv, cfg.allow
 	logger := slog.New(slog.NewTextHandler(cfg.logOut, nil))
-	keys := cfg.keys
-	if keys == nil {
-		keys = randomKey{}
-	}
-	set, err := match.NewSet(ctx, keys, cfg.traps)
-	if err != nil {
-		return fmt.Errorf("daemon: load traps: %w", err)
-	}
-	if len(cfg.traps) == 0 {
-		logger.WarnContext(ctx, "daemon: no trap values yet (created by a later milestone); tool calls are checked for tampering only")
-	}
 	paths, err := ipc.ResolvePaths(getenv)
 	if err != nil {
 		return fmt.Errorf("daemon: %w", err)
@@ -132,6 +157,19 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 		}
 	}()
 
+	// Keys and traps come after Listen: the instance lock is held, so two
+	// daemons never create a key or a registry at the same time, and a
+	// daemon that cannot run creates neither.
+	keySource, trapValues, storage, err := loadTraps(ctx, cfg, logger)
+	if err != nil {
+		return err
+	}
+	set, err := match.NewSet(ctx, keySource, trapValues)
+	if err != nil {
+		return fmt.Errorf("daemon: load traps: %w", err)
+	}
+	trapCount := countIDs(trapValues)
+
 	policy := ipc.NewPeerPolicy(allow...)
 	if len(allow) > 0 {
 		logger.WarnContext(ctx, "daemon: --allow-uid is accepted, but other users cannot reach this socket yet (hardened-mode socket location is still open, DECISIONS.md)")
@@ -142,10 +180,12 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 	}
 	srv := &ipc.Server{
 		Handler: &ipc.BaseHandler{
-			Version:   version,
-			PID:       os.Getpid(),
-			StartedAt: time.Now(),
-			PeerMode:  policy.Mode(),
+			Version:    version,
+			PID:        os.Getpid(),
+			StartedAt:  time.Now(),
+			PeerMode:   policy.Mode(),
+			KeyStorage: string(storage),
+			Traps:      trapCount,
 			Checker: &intercept.Analyzer{
 				Traps:  set,
 				Tamper: intercept.TamperConfig{DaemonPID: os.Getpid(), Home: getenv("HOME"), RuntimeDir: paths.Dir, Protected: protected},
@@ -260,11 +300,18 @@ func runStatus(ctx context.Context, getenv func(string) string, out io.Writer) e
 	// DecodeResponse has already restricted these fields to plain text.
 	s := resp.Status
 	_, err = fmt.Fprintf(out,
-		"daemon:   running\nversion:  %s\nprotocol: %d\npid:      %d\nstarted:  %s\nuptime:   %s\npeers:    %s\nsocket:   %s\n",
+		"daemon:   running\nversion:  %s\nprotocol: %d\npid:      %d\nstarted:  %s\nuptime:   %s\npeers:    %s\nsocket:   %s\ntraps:    %d\nkey:      %s\n",
 		s.Version, s.Protocol, s.PID, s.StartedAt.Format(time.RFC3339),
-		time.Duration(s.UptimeSeconds)*time.Second, s.PeerMode, paths.Socket)
+		time.Duration(s.UptimeSeconds)*time.Second, s.PeerMode, paths.Socket, s.Traps, keyStorageText(s.KeyStorage))
 	if err != nil {
 		return fmt.Errorf("status: %w", err)
 	}
 	return nil
+}
+
+func keyStorageText(storage string) string {
+	if storage == string(keys.StorageFile) {
+		return "file (WARNING: no system keyring; any process of this user can read the master key and tell traps from real secrets)"
+	}
+	return storage
 }

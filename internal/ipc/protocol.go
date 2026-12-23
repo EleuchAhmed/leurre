@@ -83,6 +83,10 @@ type Status struct {
 	StartedAt     time.Time `json:"started_at"`
 	UptimeSeconds int64     `json:"uptime_s"`
 	PeerMode      PeerMode  `json:"peer_mode"`
+	// KeyStorage is where the master key lives: "keyring", "file" (a
+	// warning, D26), or "" when no key is loaded. Traps is the number of trap values registered.
+	KeyStorage string `json:"key_storage"`
+	Traps      int    `json:"traps"`
 }
 
 // PeerMode says which client UIDs the daemon accepts.
@@ -227,7 +231,8 @@ func DecodeResponse(line []byte) (Response, error) {
 		return Response{}, fmt.Errorf("%w: invalid error", ErrMalformed)
 	}
 	if st := resp.Status; st != nil {
-		if st.Version == "" || !validID(st.Version) || (st.PeerMode != PeerSameUID && st.PeerMode != PeerAllowList) {
+		if st.Version == "" || !validID(st.Version) || (st.PeerMode != PeerSameUID && st.PeerMode != PeerAllowList) ||
+			(st.KeyStorage != "" && st.KeyStorage != "keyring" && st.KeyStorage != "file") || st.Traps < 0 {
 			return Response{}, fmt.Errorf("%w: invalid status", ErrMalformed)
 		}
 	}
@@ -284,7 +289,7 @@ var (
 	}
 	responseSchema = schema{
 		"v": nil, "id": nil, "ok": nil,
-		"status":  {"protocol": nil, "version": nil, "pid": nil, "started_at": nil, "uptime_s": nil, "peer_mode": nil},
+		"status":  {"protocol": nil, "version": nil, "pid": nil, "started_at": nil, "uptime_s": nil, "peer_mode": nil, "key_storage": nil, "traps": nil},
 		"verdict": {"decision": nil, "reason": nil, "alerts": {"severity": nil, "kind": nil}},
 		"error":   {"code": nil, "msg": nil},
 	}
