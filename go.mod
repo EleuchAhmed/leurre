@@ -3,6 +3,7 @@ module github.com/EleuchAhmed/leurre
 go 1.25.0
 
 require (
+	github.com/hanwen/go-fuse/v2 v2.12.1
 	github.com/spf13/cobra v1.10.2
 	github.com/zalando/go-keyring v0.2.9
 	golang.org/x/crypto v0.46.0

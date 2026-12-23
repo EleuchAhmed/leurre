@@ -112,6 +112,21 @@ func CheckPlacementDir(home, dir string) error {
 	}
 }
 
+// IsDecoyDir reports whether dir is one of the decoy directories Leurre may
+// use under home. It is purely lexical: it never touches the file system, so
+// it is safe on a live or dead trap mount (rule 7).
+func IsDecoyDir(home, dir string) bool {
+	if !filepath.IsAbs(home) || filepath.Clean(home) == "/" || filepath.Clean(dir) != dir {
+		return false
+	}
+	for _, d := range decoyDirs {
+		if filepath.Join(home, d) == dir {
+			return true
+		}
+	}
+	return false
+}
+
 func exists(p string) bool {
 	_, err := os.Lstat(p)
 	return err == nil
