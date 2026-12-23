@@ -32,6 +32,8 @@ const (
 		"in time. Split the content into smaller parts."
 	msgSettingsEdit = "Leurre blocked this edit: it would stop Leurre's hook from running in Claude Code. " +
 		"If the user wants to disable Leurre, they must do it themselves. " + howToDisable
+	msgPrivate = "Leurre blocked this tool call: it targets Leurre's private files or keyring entry (master key, trap registry). " +
+		"Reading them would reveal which secrets are traps. If the user wants this, they must do it themselves."
 	msgMalformed = "Leurre could not read this hook event, so the tool call is blocked. " + howToDisable
 
 	msgRespTrap = "Leurre CRITICAL: the last response contains a value from a Leurre trap (a decoy secret). " +
@@ -155,6 +157,9 @@ func runHook(ctx context.Context, agent, event string, in io.Reader, out io.Writ
 
 	if intercept.CheckSettingsEdit(ctx, ev, getenv) {
 		return writeDeny(out, msgSettingsEdit)
+	}
+	if intercept.CheckPrivateAccess(ev, getenv) {
+		return writeDeny(out, msgPrivate)
 	}
 	v, err := check(ctx, ev, getenv)
 	if isBusy(err) {
