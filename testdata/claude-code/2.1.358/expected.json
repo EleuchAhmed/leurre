@@ -217,7 +217,8 @@
       "level": "user",
       "effect": "allow",
       "tool": "Bash",
-      "target": "git"
+      "target": "git",
+      "sub": "status"
     },
     {
       "file": "~/.claude/settings.json",
@@ -225,6 +226,7 @@
       "effect": "allow",
       "tool": "Bash",
       "target": "npm",
+      "sub": "run",
       "wildcard": true
     },
     {
@@ -277,6 +279,7 @@
       "effect": "ask",
       "tool": "Bash",
       "target": "git",
+      "sub": "push",
       "wildcard": true
     },
     {

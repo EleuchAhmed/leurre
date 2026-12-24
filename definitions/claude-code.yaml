@@ -44,6 +44,7 @@ groups:
     - {kind: setting, name: additional_directories, at: [permissions, additionalDirectories], type: paths}
     - {kind: setting, name: disable_bypass_mode, at: [permissions, disableBypassPermissionsMode], type: enum, values: [disable]}
     - {kind: setting, name: disable_auto_mode, at: [permissions, disableAutoMode], type: enum, values: [disable]}
+    - {kind: setting, name: block_reads_outside, at: [permissions, blockReadsOutsideWorkingDirectories], type: bool}
     - {kind: setting, name: disable_all_hooks, at: [disableAllHooks], type: bool}
     - {kind: setting, name: managed_hooks_only, at: [allowManagedHooksOnly], type: bool}
     - {kind: setting, name: api_key_helper, at: [apiKeyHelper], type: present}

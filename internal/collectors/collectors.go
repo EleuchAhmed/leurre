@@ -134,7 +134,9 @@ type Rule struct {
 	Whole bool `json:"whole,omitempty"`
 	// Target is the program, path or domain; the rest of a command is
 	// dropped, since saved commands often hold tokens.
-	Target   string `json:"target,omitempty"`
+	Target string `json:"target,omitempty"`
+	// Sub is the subcommand of a well-known program, such as git push.
+	Sub      string `json:"sub,omitempty"`
 	Wildcard bool   `json:"wildcard,omitempty"`
 }
 

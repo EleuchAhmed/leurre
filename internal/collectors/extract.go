@@ -152,7 +152,7 @@ func (x *extractor) server(src Source, n string, e map[string]any) Server {
 			in = append(in, text)
 		}
 		var dropped []int
-		s.Args, s.Package, dropped = args(s.Command, in, x.home)
+		s.Args, s.Package, dropped = args(command, in, x.home) // the raw command: ./npx is not npx
 		for _, i := range dropped {
 			mask(k.Args+"["+strconv.Itoa(i)+"]", MaskedLiteral)
 		}
@@ -297,6 +297,7 @@ func parseRule(s, home string) Rule {
 	case "Bash", "PowerShell":
 		spec = strings.TrimSuffix(strings.TrimSuffix(spec, "*"), ":")
 		r.Target = program(spec)
+		r.Sub = subcommand(r.Target, spec)
 	case "Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "Glob", "Grep", "Cd":
 		r.Target = maskPath(spec, home)
 	case "WebFetch":

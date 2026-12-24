@@ -165,6 +165,24 @@ func program(command string) string {
 	return path.Base(p)
 }
 
+// subPrograms take a subcommand as first argument, which tells a harmless
+// command from one that sends data.
+var subPrograms = map[string]bool{"git": true, "gh": true, "glab": true, "npm": true, "pnpm": true, "yarn": true, "docker": true, "kubectl": true, "cargo": true, "go": true}
+
+var subRE = regexp.MustCompile(`^[a-z]+(-[a-z]+)*$`)
+
+// subcommand returns the word after a program of subPrograms.
+func subcommand(prog, command string) string {
+	fields := strings.Fields(command)
+	if !subPrograms[prog] || len(fields) < 2 {
+		return ""
+	}
+	if s := strings.TrimSuffix(fields[1], ":"); len(s) <= 16 && subRE.MatchString(s) {
+		return s
+	}
+	return ""
+}
+
 // Programs that download and run a package, and their flags without value.
 var (
 	runners = map[string]bool{"npx": true, "uvx": true, "bunx": true, "pnpx": true, "pipx": true, "npm": true, "pnpm": true, "yarn": true, "bun": true, "uv": true, "deno": true}

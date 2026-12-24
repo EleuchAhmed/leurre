@@ -36,6 +36,7 @@ groups:
     - {kind: secrets, at: [model_providers, "*", http_headers]}
     - {kind: secrets, at: [model_providers, "*", experimental_bearer_token]}
     - {kind: setting, name: approval_policy, at: [approval_policy], type: enum, values: [on-request, never, on-failure, untrusted]}
+    - {kind: setting, name: approvals_reviewer, at: [approvals_reviewer], type: enum, values: [user, auto_review]}
     - {kind: setting, name: sandbox_mode, at: [sandbox_mode], type: enum, values: [read-only, workspace-write, danger-full-access]}
     - {kind: setting, name: sandbox_network, at: [sandbox_workspace_write, network_access], type: bool}
     - {kind: setting, name: sandbox_allow_write, at: [sandbox_workspace_write, writable_roots], type: paths}
