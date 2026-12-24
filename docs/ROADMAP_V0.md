@@ -102,13 +102,15 @@ Acceptance: `TestTrapFilesEndToEnd` (real helper and daemon: consent, read, daem
 
 ## M6 — Definitions and collectors
 
-- [ ] Definition schema (pure YAML, no expressions, D10) and a loader that rejects unknown fields
-- [ ] Shared safe-open helper: `Lstat`, symlink confinement, no FUSE mounts, regular files only, size limit (rule 6)
-- [ ] `definitions/claude-code.yaml` with golden data in `testdata/claude-code/<version>/` (`/add-ai-definition`)
-- [ ] Collector: MCP servers, permissions, hooks, sandbox, accessible directories; secrets masked at read time (rule 1)
-- [ ] Bounded discovery of per-project configs (`.mcp.json`, `.claude/`, `CLAUDE.md`)
-- [ ] `definitions/codex.yaml` with golden data (config reading)
-- [ ] Fuzz targets for every format; §7 "Giant JSON config / looping symlink" (L4) passes
+- [x] Definition schema (pure YAML, no expressions, D10, D29) and a loader that rejects unknown fields (`TestParse`, `FuzzParse`)
+- [x] Shared safe-open helper: `Lstat`, symlink confinement, no FUSE mounts, regular files only, size limit (rule 6; `TestHostileFiles`)
+- [x] `definitions/claude-code.yaml` with golden data in `testdata/claude-code/<version>/` (`/add-ai-definition`)
+- [x] Collector: MCP servers, permissions, hooks, sandbox, accessible directories; secrets masked at read time (rule 1)
+- [x] Bounded discovery of per-project configs (`.mcp.json`, `.claude/`, `CLAUDE.md`; `TestDiscover`)
+- [x] `definitions/codex.yaml` with golden data (config reading; the sample is written from the documentation, not from a real installation)
+- [x] Fuzz targets for every format; §7 "Giant JSON config / looping symlink" (L4) passes
+
+Acceptance: `TestGolden`, `TestHostileFiles`, `TestHostileTOML`, `FuzzCollect`. Nothing calls the collectors yet: `leurre scan` is M7.
 
 ## M7 — Leak-path graph
 

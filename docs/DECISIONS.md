@@ -468,6 +468,28 @@ Any new dependency must be justified in an entry in this file.
 - Opening a trap without reading it is reported as a read. A process given a descriptor can stay unseen if it reads only through the cache; the opener is still reported.
 - In degraded mode a crashed daemon leaves the trap files on disk until the next start; they are decoys, so nothing real is exposed.
 - One decoy directory holds all eight kinds, with names from a public list: a reader of this source can recognize it (A9).
+## D29 — Definition schema and masking in the collectors
+
+**Context.** D9 and D10 chose declarative YAML definitions and bounded reading, without a schema, a way to find projects, or a rule for what may be kept of a value (M6).
+
+**Decision.**
+- **Schema 1**: a definition lists files (base directory, path per OS, format, level) and, for each, what to extract at an exact key path, where `*` matches any key. Groups avoid repeating the keys shared by several files. Unknown and duplicate fields, anchors, aliases and paths leaving their base are rejected. `blind_spots` is required (rule 10). The YAML files stay in `definitions/`, embedded by a Go file that holds no logic: the only package outside `internal/` and `cmd/`, because `go:embed` cannot reach a parent directory.
+- **Facts, not conclusions**: collectors report each fact with its file, level and project. Precedence, trust and effective permissions are computed by the graph (M7).
+- **Masking by allowlist**: a value is dropped unless its position and shape say it is safe: flags, paths, scheme and host of a URL, `${VAR}` references, the package of a known runner. A second check drops known token prefixes and random-looking runs from what is kept. Settings are booleans, listed enum values, paths, domains or names; another value becomes "other" or a warning. For a shell permission rule only the program is kept, since saved commands often hold tokens. Parser error texts are dropped: they quote the file.
+- **Safe open**: links are followed one component at a time, each checked against the traps and FUSE mounts before it is touched; the file is then opened through `os.Root`. A project's files must stay in the project; the user's own files may link anywhere in the home directory. A FUSE mount that holds the home directory (encrypted home) is allowed.
+- **Limits**: JSON 4 MiB, TOML 1 MiB, depth 64, 500,000 elements, 10,000 facts per file, 1,000 files per directory.
+- **Projects** come from the agent's own list, plus a search of the home directory (depth 6, 50,000 directories, 500 projects, hidden and dependency directories skipped). Reaching a limit is reported.
+- **Opaque files** (credentials, memory, Codex rules): only their presence is recorded, they are never opened.
+
+**Reasons.** Detecting secrets misses unknown formats; an allowlist fails towards hiding too much. A project that was cloned but never opened can still switch hooks off (L19), so the agent's own list is not enough.
+
+**Rejected alternatives.** Entropy detection alone (misses short passwords). `net/url` in collectors: it would need an exception to the lint rule that bans `net`. `hujson`: neither agent needs JSON with comments in v0. Walking the home directory without limits.
+
+**Consequences.**
+- Some harmless values are masked, and "masked" does not mean "secret": reports must say so (M9).
+- Paths, host names, package names and project directories are kept: a short secret placed there would be shown.
+- Files linked outside the home directory (for example by Nix home-manager) are skipped, with a warning.
+- A Codex sample from a real installation is still missing (see "Still open").
 ---
 
 ## Verifications performed (December 18, 2026; Claude Code hooks: December 21, 2026)
@@ -497,12 +519,16 @@ Any new dependency must be justified in an entry in this file.
 | go-fuse on an inherited connection | ✅ `/dev/fd/N` mountpoint documented and tested upstream (v2.12.1); go-fuse cannot unmount it itself | Unmount through the helper (D27) |
 | FUSE direct I/O and `splice` | ⚠️ **Real test** (kernel 6.6 WSL2, uutils `cat` 0.10, Dec 23, 2026): with `FOPEN_DIRECT_IO`, in 37 of 48 stress runs (5 rounds of 3 reads, some concurrent), at least one `cat` got the full content without a `READ` reaching the daemon; none missed in 72 runs once opens were reported. The page cache through `splice` is the likely path, not traced | Report opens (D28, `TestCachedReadersSeen`) |
 | Claude Code's process name | ✅ **Real test** (2.1.355, native install, Dec 23, 2026): name `claude`, but executable `~/.local/share/claude/versions/2.1.355`, so its base name is the version; executables of root's processes are not readable | Agents are recognized by path and name (D28) |
+| Claude Code MCP storage | ✅ **Real test** (2.1.358, throwaway `HOME`, Dec 24, 2026): `claude mcp add` writes user and local scope to `~/.claude.json` (local under `projects.<path>.mcpServers`) and project scope to `.mcp.json`. With `CLAUDE_CONFIG_DIR` set, the state file is `$CLAUDE_CONFIG_DIR/.claude.json` | `base_when_env` in the definition (D29) |
+| Claude Code settings, permissions, sandbox and managed files | ✅ Documented (code.claude.com/docs, Dec 24, 2026) | `definitions/claude-code.yaml` |
+| Codex `config.toml`, `hooks.json`, `requirements.toml`, profiles, permission profiles | ✅ Documented (learn.chatgpt.com/docs) and in `config.schema.json` (0.180.0, Dec 24, 2026); not tested on a real installation | `definitions/codex.yaml` |
 
 **Not re-verified (widely documented, stable tools):** GoReleaser, cosign, SLSA, `modernc.org/sqlite`, `go-keyring`, `hujson`, FUSE `allow_other` option.
 
 ## Still open
 
-- [ ] Claude Code: does `disableAllHooks` in a project or user settings file also switch off **managed** hooks (hardened mode, D7, L19)? Test with a real session before M12.
+- [ ] Codex: check the definition against a real installation (files written by `codex mcp add`, `.codex/` in a trusted project).
+- [ ] Claude Code: does `disableAllHooks` in a project or user settings file also switch off **managed** hooks (hardened mode, D7, L19)? The settings reference says "Only managed settings can disable managed hooks" (read on December 24, 2026). Test with a real session before M12.
 - [ ] Verify with a real test that a temporary `HOME` + `CLAUDE_CONFIG_DIR` fully isolate a drill (no real file loaded).
 - [ ] On Windows, verify the precedence of user registry policies (HKCU) versus `managed-settings.json` in hardened mode.
 - [ ] Check the vendors' terms of use for automated drills.
