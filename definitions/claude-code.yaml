@@ -1,0 +1,144 @@
+# Claude Code: where its configuration lives. Data only, no expressions (D10).
+# Schema: internal/definitions/definitions.go.
+schema: 1
+id: claude-code
+name: Claude Code
+verified:
+  version: "2.1.358"
+  date: "2026-12-24"
+  sources:
+    - https://code.claude.com/docs/en/settings
+    - https://code.claude.com/docs/en/settings-reference
+    - https://code.claude.com/docs/en/mcp
+    - https://code.claude.com/docs/en/permissions
+    - https://code.claude.com/docs/en/managed-settings
+process:
+  names: [claude]
+  paths: [/claude/versions/, /@anthropic-ai/claude-code/]
+config_dir:
+  env: CLAUDE_CONFIG_DIR
+  default: .claude
+
+mcp_server:
+  transport: type
+  command: command
+  args: args
+  env: env
+  url: url
+  headers: headers
+  helper: headersHelper
+
+# The same keys are valid in every settings.json.
+groups:
+  settings:
+    - {kind: rules, at: [permissions, allow], effect: allow}
+    - {kind: rules, at: [permissions, ask], effect: ask}
+    - {kind: rules, at: [permissions, deny], effect: deny}
+    - {kind: hooks, at: [hooks]}
+    - {kind: secrets, at: [env]}
+    - kind: setting
+      name: permission_mode
+      at: [permissions, defaultMode]
+      type: enum
+      values: [default, manual, acceptEdits, plan, auto, dontAsk, bypassPermissions]
+    - {kind: setting, name: additional_directories, at: [permissions, additionalDirectories], type: paths}
+    - {kind: setting, name: disable_bypass_mode, at: [permissions, disableBypassPermissionsMode], type: enum, values: [disable]}
+    - {kind: setting, name: disable_auto_mode, at: [permissions, disableAutoMode], type: enum, values: [disable]}
+    - {kind: setting, name: disable_all_hooks, at: [disableAllHooks], type: bool}
+    - {kind: setting, name: managed_hooks_only, at: [allowManagedHooksOnly], type: bool}
+    - {kind: setting, name: api_key_helper, at: [apiKeyHelper], type: present}
+    - {kind: setting, name: approve_all_project_servers, at: [enableAllProjectMcpServers], type: bool}
+    - {kind: setting, name: approved_project_servers, at: [enabledMcpjsonServers], type: names}
+    - {kind: setting, name: rejected_project_servers, at: [disabledMcpjsonServers], type: names}
+    - {kind: setting, name: disable_cloud_connectors, at: [disableClaudeAiConnectors], type: bool}
+    - {kind: setting, name: sandbox_enabled, at: [sandbox, enabled], type: bool}
+    - {kind: setting, name: sandbox_auto_allow, at: [sandbox, autoAllowBashIfSandboxed], type: bool}
+    - {kind: setting, name: sandbox_unsandboxed_retry, at: [sandbox, allowUnsandboxedCommands], type: bool}
+    - {kind: setting, name: sandbox_fail_if_unavailable, at: [sandbox, failIfUnavailable], type: bool}
+    - {kind: setting, name: sandbox_filesystem_disabled, at: [sandbox, filesystem, disabled], type: bool}
+    - {kind: setting, name: sandbox_allow_read, at: [sandbox, filesystem, allowRead], type: paths}
+    - {kind: setting, name: sandbox_deny_read, at: [sandbox, filesystem, denyRead], type: paths}
+    - {kind: setting, name: sandbox_allow_write, at: [sandbox, filesystem, allowWrite], type: paths}
+    - {kind: setting, name: sandbox_deny_write, at: [sandbox, filesystem, denyWrite], type: paths}
+    - {kind: setting, name: sandbox_allowed_domains, at: [sandbox, network, allowedDomains], type: domains}
+    - {kind: setting, name: sandbox_denied_domains, at: [sandbox, network, deniedDomains], type: domains}
+    - {kind: setting, name: sandbox_strict_domains, at: [sandbox, network, strictAllowlist], type: bool}
+
+files:
+  - id: managed-settings
+    level: managed
+    base: system
+    system: {linux: /etc/claude-code/managed-settings.json, macos: /Library/Application Support/ClaudeCode/managed-settings.json}
+    format: json
+    use: settings
+    find:
+      - {kind: mcp_servers, at: [managedMcpServers]}
+  - id: managed-settings-dir
+    level: managed
+    base: system
+    system: {linux: /etc/claude-code/managed-settings.d, macos: /Library/Application Support/ClaudeCode/managed-settings.d}
+    each: .json
+    format: json
+    use: settings
+    find:
+      - {kind: mcp_servers, at: [managedMcpServers]}
+  - id: managed-mcp
+    level: managed
+    base: system
+    system: {linux: /etc/claude-code/managed-mcp.json, macos: /Library/Application Support/ClaudeCode/managed-mcp.json}
+    format: json
+    find:
+      - {kind: mcp_servers, at: [mcpServers]}
+  - id: user-settings
+    level: user
+    base: config
+    path: settings.json
+    format: json
+    use: settings
+  - id: state
+    level: user
+    base: home
+    # Moves into the configuration directory when CLAUDE_CONFIG_DIR is set.
+    base_when_env: config
+    path: .claude.json
+    format: json
+    find:
+      - {kind: projects, at: [projects]}
+      - {kind: mcp_servers, at: [mcpServers]}
+      - {kind: mcp_servers, at: [projects, "*", mcpServers], level: local, project_key: true}
+      - {kind: rules, at: [projects, "*", allowedTools], effect: allow, level: local, project_key: true}
+      - {kind: setting, name: trusted, at: [projects, "*", hasTrustDialogAccepted], type: bool, level: local, project_key: true}
+      - {kind: setting, name: approved_project_servers, at: [projects, "*", enabledMcpjsonServers], type: names, level: local, project_key: true}
+      - {kind: setting, name: rejected_project_servers, at: [projects, "*", disabledMcpjsonServers], type: names, level: local, project_key: true}
+      - {kind: setting, name: disabled_servers, at: [projects, "*", disabledMcpServers], type: names, level: local, project_key: true}
+  - {id: credentials, level: user, base: config, path: .credentials.json, format: opaque, holds: credentials}
+  - {id: user-memory, level: user, base: config, path: CLAUDE.md, format: opaque, holds: memory}
+  - id: project-settings
+    level: project
+    base: project
+    path: .claude/settings.json
+    format: json
+    use: settings
+  - id: local-settings
+    level: local
+    base: project
+    path: .claude/settings.local.json
+    format: json
+    use: settings
+  - id: project-mcp
+    level: project
+    base: project
+    path: .mcp.json
+    format: json
+    find:
+      - {kind: mcp_servers, at: [mcpServers]}
+  - {id: project-memory, level: project, base: project, path: CLAUDE.md, format: opaque, holds: memory}
+  - {id: project-memory-dir, level: project, base: project, path: .claude/CLAUDE.md, format: opaque, holds: memory}
+  - {id: local-memory, level: local, base: project, path: CLAUDE.local.md, format: opaque, holds: memory}
+
+blind_spots:
+  - claude.ai connectors are fetched from the account and are not in any local file
+  - managed settings delivered by the claude.ai console or an MDM are not read
+  - MCP servers, hooks and permissions brought by plugins, skills and subagents are not read
+  - command-line options and environment variables of a session are not seen
+  - configuration in subdirectories of a project is found only if the directory search reaches it

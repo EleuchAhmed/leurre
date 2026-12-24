@@ -1,0 +1,114 @@
+# OpenAI Codex CLI: where its configuration lives. Data only (D10).
+# Schema: internal/definitions/definitions.go.
+schema: 1
+id: codex
+name: Codex
+verified:
+  version: "0.180.0"
+  date: "2026-12-24"
+  sources:
+    - https://learn.chatgpt.com/docs/config-file/config-basic
+    - https://learn.chatgpt.com/docs/config-file/config-reference
+    - https://learn.chatgpt.com/docs/permissions
+    - https://github.com/openai/codex/blob/main/codex-rs/core/config.schema.json
+process:
+  names: [codex]
+  paths: [/@openai/codex/]
+config_dir:
+  env: CODEX_HOME
+  default: .codex
+
+mcp_server:
+  command: command
+  args: args
+  env: env
+  env_names: [env_vars, bearer_token_env_var, env_http_headers]
+  url: url
+  headers: http_headers
+  helper: http_headers_helper
+
+# The same keys are valid in every config.toml.
+groups:
+  config:
+    - {kind: mcp_servers, at: [mcp_servers]}
+    - {kind: hooks, at: [hooks]}
+    - {kind: secrets, at: [shell_environment_policy, set]}
+    - {kind: secrets, at: [model_providers, "*", http_headers]}
+    - {kind: secrets, at: [model_providers, "*", experimental_bearer_token]}
+    - {kind: setting, name: approval_policy, at: [approval_policy], type: enum, values: [on-request, never, on-failure, untrusted]}
+    - {kind: setting, name: sandbox_mode, at: [sandbox_mode], type: enum, values: [read-only, workspace-write, danger-full-access]}
+    - {kind: setting, name: sandbox_network, at: [sandbox_workspace_write, network_access], type: bool}
+    - {kind: setting, name: sandbox_allow_write, at: [sandbox_workspace_write, writable_roots], type: paths}
+    - {kind: setting, name: network_proxy, at: [features, network_proxy], type: bool}
+    - {kind: setting, name: network_proxy, at: [features, network_proxy, enabled], type: bool}
+    - {kind: setting, name: permission_profile, at: [default_permissions], type: names}
+    - {kind: setting, name: profile_extends, at: [permissions, "*", extends], type: names}
+    - {kind: setting, name: profile_network, at: [permissions, "*", network, enabled], type: bool}
+    - {kind: setting, name: profile_domain, at: [permissions, "*", network, domains, "*"], type: enum, values: [allow, deny]}
+    - {kind: setting, name: profile_filesystem, at: [permissions, "*", filesystem, "*"], type: enum, values: [read, write, deny]}
+    - {kind: setting, name: profile_filesystem, at: [permissions, "*", filesystem, "*", "*"], type: enum, values: [read, write, deny]}
+    - {kind: setting, name: web_search, at: [web_search], type: enum, values: [disabled, cached, indexed, live]}
+    - {kind: setting, name: server_enabled, at: [mcp_servers, "*", enabled], type: bool}
+    - {kind: setting, name: server_approval, at: [mcp_servers, "*", default_tools_approval_mode], type: enum, values: [auto, prompt, writes, approve]}
+    - {kind: setting, name: tool_approval, at: [mcp_servers, "*", tools, "*", approval_mode], type: enum, values: [auto, prompt, writes, approve]}
+    - {kind: setting, name: server_enabled_tools, at: [mcp_servers, "*", enabled_tools], type: names}
+    - {kind: setting, name: server_disabled_tools, at: [mcp_servers, "*", disabled_tools], type: names}
+
+files:
+  - {id: system-config, level: system, base: system, system: {linux: /etc/codex/config.toml, macos: /etc/codex/config.toml}, format: toml, use: config}
+  - id: system-hooks
+    level: system
+    base: system
+    system: {linux: /etc/codex/hooks.json, macos: /etc/codex/hooks.json}
+    format: json
+    find:
+      - {kind: hooks, at: [hooks]}
+  - id: requirements
+    level: managed
+    base: system
+    system: {linux: /etc/codex/requirements.toml, macos: /etc/codex/requirements.toml}
+    format: toml
+    find:
+      - {kind: hooks, at: [hooks]}
+      - {kind: setting, name: managed_hooks_only, at: [allow_managed_hooks_only], type: bool}
+      - {kind: setting, name: allowed_sandbox_modes, at: [allowed_sandbox_modes], type: names}
+      - {kind: setting, name: allowed_approval_policies, at: [allowed_approval_policies], type: names}
+  - id: user-config
+    level: user
+    base: config
+    path: config.toml
+    format: toml
+    use: config
+    find:
+      - {kind: projects, at: [projects]}
+      - {kind: setting, name: trust_level, at: [projects, "*", trust_level], type: enum, values: [trusted, untrusted], project_key: true}
+  # Used only with `codex --profile <name>`.
+  - {id: profiles, level: profile, base: config, path: ".", each: .config.toml, format: toml, use: config}
+  - id: user-hooks
+    level: user
+    base: config
+    path: hooks.json
+    format: json
+    find:
+      - {kind: hooks, at: [hooks]}
+  - {id: credentials, level: user, base: config, path: auth.json, format: opaque, holds: credentials}
+  - {id: user-memory, level: user, base: config, path: AGENTS.md, format: opaque, holds: memory}
+  - {id: user-rules, level: user, base: config, path: rules, each: .rules, format: opaque, holds: rules}
+  # Loaded only when the project is trusted.
+  - {id: project-config, level: project, base: project, path: .codex/config.toml, format: toml, use: config}
+  - id: project-hooks
+    level: project
+    base: project
+    path: .codex/hooks.json
+    format: json
+    find:
+      - {kind: hooks, at: [hooks]}
+  - {id: project-rules, level: project, base: project, path: .codex/rules, each: .rules, format: opaque, holds: rules}
+  - {id: project-memory, level: project, base: project, path: AGENTS.md, format: opaque, holds: memory}
+
+blind_spots:
+  - connectors and cloud-managed settings of the ChatGPT workspace are not in any local file
+  - MCP servers and hooks brought by plugins are not read
+  - command rules (*.rules files) are listed but not interpreted
+  - command-line options (--sandbox, --profile, -c) of a session are not seen
+  - whether a hook was trusted by the user is not evaluated
