@@ -490,6 +490,30 @@ Any new dependency must be justified in an entry in this file.
 - Paths, host names, package names and project directories are kept: a short secret placed there would be shown.
 - Files linked outside the home directory (for example by Nix home-manager) are skipped, with a warning.
 - A Codex sample from a real installation is still missing (see "Still open").
+## D30 — Leak-path graph
+
+**Context.** D11 chose an in-memory graph and the Block 1 weights, without numbers, without a model of what each agent allows, and with "cached" classification of unknown MCP servers (M7).
+
+**Decision.**
+- **Capabilities**: for each agent and project, what gives untrusted content, private data or a way out, with an approval (`auto`, `reviewed` by a classifier model, `ask`), a scope (`full`, `limited`) and an "assumed" mark. The rules of each agent (precedence, modes, trust, sandbox) are Go code in `internal/graph/agents.go`, since definitions hold no logic (D10).
+- **Weights**: auto 1, reviewed 0.6, ask 0.3; full scope 1, limited 0.5; assumed 0.5. The score is the product over the steps. High: no click, nothing assumed or reviewed, score at least 0.5. Medium: no approval by the user, score at least 0.2. Low: the rest. **Critical: observed paths only.** The numbers are a ranking, not a probability; they are to be tuned with the lab (M13).
+- **Paths**: breadth-first over agents linked by the files they write, three agents at most, possibly back to the first one. A chain is shown only if it is easier than what fewer of its agents can do. The same path in several projects is shown once.
+- **Always present**: the project's files are untrusted and private with a limited scope; an image in a response is an assumed way out, since it depends on the interface (A2).
+- **MCP servers** are recognized by exact package (downloaded by a known runner, without another registry or index) or HTTPS host, never by name. The others are "assumed" to have all three elements. The user corrects them in `servers.yaml` in Leurre's config directory; a correction by name does not apply to a repository's `.mcp.json`. Nothing is cached: the classification is a table lookup.
+- **`leurre scan`** starts and changes nothing, creates no key or registry, and stores nothing (M8). The hook denies it to agents: its output is an attack plan (B3).
+
+**Facts used, from the documentation (December 24, 2026).** Claude Code: sessions start in auto mode since 2.1.283; auto mode reads outside the project without asking, sends shell, web and MCP calls to a classifier, and suspends `Bash(*)` and interpreter wildcards; `auto` and `bypassPermissions` have no effect in project files; a repository's allow rules and server approvals wait for the trust dialog; an allow rule lets a command run again outside the sandbox. Codex: `workspace-write` with `on-request` by default, reads not limited by the classic sandbox, network off unless enabled, project configuration loaded only when trusted.
+
+**Reasons.** "Is a leak possible without you clicking?" depends on these modes more than on the list of tools: ignoring auto mode would miss the default configuration, and believing a repository's `bypassPermissions` would be a false alarm.
+
+**Rejected alternatives.** Starting MCP servers to read their tool descriptions (executes hostile code). Classifying servers by name or by keywords (a hostile server chooses its name). Counting every step the same (alert fatigue, L6).
+
+**Consequences.**
+- The descriptions of MCP tools are not read: a poisoned one is flagged only because its server is unknown. A known package that becomes hostile is not flagged.
+- Agent behavior changes between versions; this code must be checked with each new version of a definition. Older Claude Code versions start in manual mode: the map then overstates the risk.
+- Codex profiles chosen with `--profile`, partial `ask` and `deny` rules, and exact (non-wildcard) allow rules are not weighed.
+- Nothing produces observations yet: until M8 and M10, every path is "possible".
+
 ---
 
 ## Verifications performed (December 18, 2026; Claude Code hooks: December 21, 2026)

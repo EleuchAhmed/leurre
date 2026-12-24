@@ -114,14 +114,14 @@ Acceptance: `TestGolden`, `TestHostileFiles`, `TestHostileTOML`, `FuzzCollect`. 
 
 ## M7 — Leak-path graph
 
-- [ ] Capabilities classified into trifecta elements with scopes; external images count as an outbound channel
-- [ ] Breadth-first path computation, including across AIs (A5)
-- [ ] Weighting table from DESIGN Block 1, in one place, tested
-- [ ] "Possible" vs "observed" statuses; only observed paths can be critical
-- [ ] Unknown MCP tools classified "assumed", cached, correctable (A8)
-- [ ] `leurre scan` prints the weighted map (text); deterministic output; full scan under 60 s on a typical workstation
+- [x] Capabilities classified into trifecta elements with scopes; external images count as an outbound channel (`TestClaude`, `TestCodex`)
+- [x] Breadth-first path computation, including across AIs (A5)
+- [x] Weighting table from DESIGN Block 1, in one place, tested (`TestWeights`)
+- [x] "Possible" vs "observed" statuses; only observed paths can be critical (`TestOnlyObservedIsCritical`; the sensors that produce observations come with M8 and M10)
+- [x] Unknown MCP servers classified "assumed", correctable in `servers.yaml` (A8, D30; no cache: the classification is a table lookup)
+- [x] `leurre scan` prints the weighted map (text); deterministic output; full scan under 60 s on a typical workstation (`TestScanSamples`, `TestScanTime`)
 
-Acceptance: §7 "MCP server with a poisoned description" (A8) flagged; "Chain AI A → file → AI B → network" (A5) shown as "possible".
+Acceptance: §7 "MCP server with a poisoned description" (A8) flagged (`TestPoisonedServer`); "Chain AI A → file → AI B → network" (A5) shown as "possible" (`TestChain`, `TestChainBack`).
 
 ## M8 — Encrypted store
 
