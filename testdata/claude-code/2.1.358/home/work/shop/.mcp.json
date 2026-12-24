@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "shared": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["example-mcp"],
+      "env": {"SHARED_KEY": "${SHARED_KEY:-leurre:fake-secret}"}
+    }
+  }
+}

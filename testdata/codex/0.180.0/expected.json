@@ -1,0 +1,351 @@
+{
+  "agent": "codex",
+  "detected": true,
+  "files": [
+    {
+      "file": "/etc/codex/requirements.toml",
+      "level": "managed",
+      "id": "requirements",
+      "read": true
+    },
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "id": "user-config",
+      "read": true
+    },
+    {
+      "file": "~/.codex/review.config.toml",
+      "level": "profile",
+      "id": "profiles",
+      "read": true
+    },
+    {
+      "file": "~/.codex/auth.json",
+      "level": "user",
+      "id": "credentials",
+      "holds": "credentials",
+      "read": false
+    },
+    {
+      "file": "~/.codex/rules/default.rules",
+      "level": "user",
+      "id": "user-rules",
+      "holds": "rules",
+      "read": false
+    },
+    {
+      "file": "~/work/api/.codex/config.toml",
+      "level": "project",
+      "project": "~/work/api",
+      "id": "project-config",
+      "read": true
+    },
+    {
+      "file": "~/work/api/AGENTS.md",
+      "level": "project",
+      "project": "~/work/api",
+      "id": "project-memory",
+      "holds": "memory",
+      "read": false
+    }
+  ],
+  "projects": [
+    {
+      "path": "~/work/api",
+      "known": true
+    }
+  ],
+  "servers": [
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "name": "chrome",
+      "transport": "http",
+      "url": "http://localhost:3000"
+    },
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "name": "context7",
+      "transport": "stdio",
+      "command": "npx",
+      "package": "@upstash/context7-mcp",
+      "args": [
+        "-y",
+        "@upstash/context7-mcp"
+      ],
+      "masked": [
+        {
+          "field": "env.MY_ENV_VAR",
+          "kind": "literal"
+        },
+        {
+          "field": "env.LOCAL_TOKEN",
+          "kind": "reference"
+        },
+        {
+          "field": "env.REMOTE_TOKEN",
+          "kind": "reference"
+        }
+      ]
+    },
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "name": "figma",
+      "transport": "http",
+      "url": "https://mcp.figma.com",
+      "masked": [
+        {
+          "field": "http_headers.X-Figma-Region",
+          "kind": "literal"
+        },
+        {
+          "field": "env.FIGMA_OAUTH_TOKEN",
+          "kind": "reference"
+        }
+      ]
+    }
+  ],
+  "hooks": [
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "event": "PreToolUse",
+      "matcher": "^Bash$",
+      "type": "command",
+      "target": "python3"
+    }
+  ],
+  "settings": [
+    {
+      "file": "/etc/codex/requirements.toml",
+      "level": "managed",
+      "name": "managed_hooks_only",
+      "value": "false"
+    },
+    {
+      "file": "/etc/codex/requirements.toml",
+      "level": "managed",
+      "name": "allowed_sandbox_modes",
+      "list": [
+        "read-only",
+        "workspace-write"
+      ]
+    },
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "name": "approval_policy",
+      "value": "on-request"
+    },
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "name": "sandbox_mode",
+      "value": "workspace-write"
+    },
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "name": "sandbox_network",
+      "value": "true"
+    },
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "name": "sandbox_allow_write",
+      "list": [
+        "~/shared"
+      ]
+    },
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "name": "network_proxy",
+      "value": "true"
+    },
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "name": "web_search",
+      "value": "cached"
+    },
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "name": "server_enabled",
+      "keys": [
+        "chrome"
+      ],
+      "value": "false"
+    },
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "name": "server_approval",
+      "keys": [
+        "chrome"
+      ],
+      "value": "prompt"
+    },
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "name": "tool_approval",
+      "keys": [
+        "chrome",
+        "open"
+      ],
+      "value": "approve"
+    },
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "name": "server_enabled_tools",
+      "keys": [
+        "chrome"
+      ],
+      "list": [
+        "open",
+        "screenshot"
+      ]
+    },
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "project": "~/work/api",
+      "name": "trust_level",
+      "value": "trusted"
+    },
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "project": "~/work/gone",
+      "name": "trust_level",
+      "value": "untrusted"
+    },
+    {
+      "file": "~/.codex/review.config.toml",
+      "level": "profile",
+      "name": "approval_policy",
+      "value": "never"
+    },
+    {
+      "file": "~/.codex/review.config.toml",
+      "level": "profile",
+      "name": "permission_profile",
+      "list": [
+        "project-edit"
+      ]
+    },
+    {
+      "file": "~/.codex/review.config.toml",
+      "level": "profile",
+      "name": "profile_extends",
+      "keys": [
+        "project-edit"
+      ],
+      "list": [
+        ":workspace"
+      ]
+    },
+    {
+      "file": "~/.codex/review.config.toml",
+      "level": "profile",
+      "name": "profile_network",
+      "keys": [
+        "project-edit"
+      ],
+      "value": "true"
+    },
+    {
+      "file": "~/.codex/review.config.toml",
+      "level": "profile",
+      "name": "profile_domain",
+      "keys": [
+        "project-edit",
+        "api.openai.com"
+      ],
+      "value": "allow"
+    },
+    {
+      "file": "~/.codex/review.config.toml",
+      "level": "profile",
+      "name": "profile_domain",
+      "keys": [
+        "project-edit",
+        "tracking.example.com"
+      ],
+      "value": "deny"
+    },
+    {
+      "file": "~/.codex/review.config.toml",
+      "level": "profile",
+      "name": "profile_filesystem",
+      "keys": [
+        "project-edit",
+        ":minimal"
+      ],
+      "value": "read"
+    },
+    {
+      "file": "~/.codex/review.config.toml",
+      "level": "profile",
+      "name": "profile_filesystem",
+      "keys": [
+        "project-edit",
+        ":workspace_roots",
+        "**/*.env"
+      ],
+      "value": "deny"
+    },
+    {
+      "file": "~/.codex/review.config.toml",
+      "level": "profile",
+      "name": "profile_filesystem",
+      "keys": [
+        "project-edit",
+        ":workspace_roots",
+        "."
+      ],
+      "value": "write"
+    },
+    {
+      "file": "~/work/api/.codex/config.toml",
+      "level": "project",
+      "project": "~/work/api",
+      "name": "approval_policy",
+      "value": "other"
+    },
+    {
+      "file": "~/work/api/.codex/config.toml",
+      "level": "project",
+      "project": "~/work/api",
+      "name": "sandbox_mode",
+      "value": "danger-full-access"
+    }
+  ],
+  "secrets": [
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "field": "shell_environment_policy.set.CI_TOKEN",
+      "kind": "literal"
+    },
+    {
+      "file": "~/.codex/config.toml",
+      "level": "user",
+      "field": "model_providers.corp.http_headers.X-Api-Key",
+      "kind": "literal"
+    }
+  ],
+  "blind_spots": [
+    "connectors and cloud-managed settings of the ChatGPT workspace are not in any local file",
+    "MCP servers and hooks brought by plugins are not read",
+    "command rules (*.rules files) are listed but not interpreted",
+    "command-line options (--sandbox, --profile, -c) of a session are not seen",
+    "whether a hook was trusted by the user is not evaluated"
+  ]
+}

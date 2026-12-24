@@ -1,0 +1,2 @@
+allow_managed_hooks_only = false
+allowed_sandbox_modes = ["read-only", "workspace-write"]

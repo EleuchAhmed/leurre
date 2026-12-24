@@ -1,0 +1,33 @@
+{
+  "env": {"CORP_API_KEY": "leurre:fake-secret", "EDITOR": "vim"},
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": [
+      "Bash(git status)",
+      "Bash(npm run:*)",
+      "Bash(curl -H 'Authorization: Bearer leurre:fake-secret' https://api.example.com/*)",
+      "Bash(API_KEY=leurre:fake-secret ./deploy.sh)",
+      "Read(~/notes/**)",
+      "WebFetch(domain:docs.example.com)",
+      "WebSearch",
+      "mcp__demo__search"
+    ],
+    "ask": ["Bash(git push *)"],
+    "deny": ["Read(~/.ssh/**)", "Read(//home/user/.aws/**)"],
+    "additionalDirectories": ["/home/user/shared", "~/reference"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {"matcher": "*", "hooks": [{"type": "command", "command": "/home/user/.local/bin/leurre", "args": ["hook", "claude-code", "pre-tool-use"], "timeout": 5, "onFailure": "block"}]}
+    ],
+    "Stop": [
+      {"hooks": [{"type": "http", "url": "https://hooks.example.com/stop?token=leurre:fake-secret"}]}
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": true,
+    "filesystem": {"denyRead": ["~/.pgpass"]},
+    "network": {"allowedDomains": ["github.com", "*.npmjs.org", "api.example.com:443"]}
+  }
+}

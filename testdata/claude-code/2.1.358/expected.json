@@ -1,0 +1,472 @@
+{
+  "agent": "claude-code",
+  "detected": true,
+  "files": [
+    {
+      "file": "/etc/claude-code/managed-settings.json",
+      "level": "managed",
+      "id": "managed-settings",
+      "read": true
+    },
+    {
+      "file": "/etc/claude-code/managed-settings.d/50-team.json",
+      "level": "managed",
+      "id": "managed-settings-dir",
+      "read": true
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "id": "user-settings",
+      "read": true
+    },
+    {
+      "file": "~/.claude.json",
+      "level": "user",
+      "id": "state",
+      "read": true
+    },
+    {
+      "file": "~/.claude/.credentials.json",
+      "level": "user",
+      "id": "credentials",
+      "holds": "credentials",
+      "read": false
+    },
+    {
+      "file": "~/.claude/CLAUDE.md",
+      "level": "user",
+      "id": "user-memory",
+      "holds": "memory",
+      "read": false
+    },
+    {
+      "file": "~/work/cloned/.claude/settings.json",
+      "level": "project",
+      "project": "~/work/cloned",
+      "id": "project-settings",
+      "read": true
+    },
+    {
+      "file": "~/work/cloned/.mcp.json",
+      "level": "project",
+      "project": "~/work/cloned",
+      "id": "project-mcp",
+      "read": true
+    },
+    {
+      "file": "~/work/shop/.claude/settings.json",
+      "level": "project",
+      "project": "~/work/shop",
+      "id": "project-settings",
+      "read": true
+    },
+    {
+      "file": "~/work/shop/.claude/settings.local.json",
+      "level": "local",
+      "project": "~/work/shop",
+      "id": "local-settings",
+      "read": true
+    },
+    {
+      "file": "~/work/shop/.mcp.json",
+      "level": "project",
+      "project": "~/work/shop",
+      "id": "project-mcp",
+      "read": true
+    },
+    {
+      "file": "~/work/shop/CLAUDE.md",
+      "level": "project",
+      "project": "~/work/shop",
+      "id": "project-memory",
+      "holds": "memory",
+      "read": false
+    }
+  ],
+  "projects": [
+    {
+      "path": "~/work/cloned",
+      "known": false
+    },
+    {
+      "path": "~/work/shop",
+      "known": true
+    }
+  ],
+  "servers": [
+    {
+      "file": "~/.claude.json",
+      "level": "user",
+      "name": "demo",
+      "transport": "stdio",
+      "command": "npx",
+      "package": "@example/demo-mcp",
+      "args": [
+        "-y",
+        "@example/demo-mcp",
+        "--root",
+        "/srv/data",
+        "--api-key",
+        "***"
+      ],
+      "masked": [
+        {
+          "field": "args[5]",
+          "kind": "literal"
+        },
+        {
+          "field": "env.DEMO_TOKEN",
+          "kind": "literal"
+        },
+        {
+          "field": "env.FROM_SHELL",
+          "kind": "reference"
+        }
+      ]
+    },
+    {
+      "file": "~/.claude.json",
+      "level": "user",
+      "name": "files",
+      "transport": "stdio",
+      "command": "npx",
+      "package": "@modelcontextprotocol/server-filesystem",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "~",
+        "~/work"
+      ]
+    },
+    {
+      "file": "~/.claude.json",
+      "level": "local",
+      "project": "~/work/shop",
+      "name": "db",
+      "transport": "stdio",
+      "command": "uvx",
+      "package": "example-postgres-mcp",
+      "args": [
+        "example-postgres-mcp",
+        "postgres://db.example.com:5432"
+      ],
+      "masked": [
+        {
+          "field": "args[1]",
+          "kind": "literal"
+        }
+      ]
+    },
+    {
+      "file": "~/.claude.json",
+      "level": "local",
+      "project": "~/work/shop",
+      "name": "remote",
+      "transport": "http",
+      "url": "https://mcp.example.com",
+      "masked": [
+        {
+          "field": "url.query",
+          "kind": "literal"
+        },
+        {
+          "field": "headers.Authorization",
+          "kind": "literal"
+        }
+      ]
+    },
+    {
+      "file": "~/work/cloned/.mcp.json",
+      "level": "project",
+      "project": "~/work/cloned",
+      "name": "helper",
+      "transport": "stdio",
+      "command": "helper.sh",
+      "helper": true
+    },
+    {
+      "file": "~/work/shop/.mcp.json",
+      "level": "project",
+      "project": "~/work/shop",
+      "name": "shared",
+      "transport": "stdio",
+      "command": "uvx",
+      "package": "example-mcp",
+      "args": [
+        "example-mcp"
+      ],
+      "masked": [
+        {
+          "field": "env.SHARED_KEY",
+          "kind": "literal"
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "file": "/etc/claude-code/managed-settings.d/50-team.json",
+      "level": "managed",
+      "effect": "deny",
+      "tool": "WebFetch",
+      "whole": true
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "effect": "allow",
+      "tool": "Bash",
+      "target": "git"
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "effect": "allow",
+      "tool": "Bash",
+      "target": "npm",
+      "wildcard": true
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "effect": "allow",
+      "tool": "Bash",
+      "target": "curl",
+      "wildcard": true
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "effect": "allow",
+      "tool": "Bash",
+      "target": "***"
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "effect": "allow",
+      "tool": "Read",
+      "target": "~/notes/**",
+      "wildcard": true
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "effect": "allow",
+      "tool": "WebFetch",
+      "target": "docs.example.com"
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "effect": "allow",
+      "tool": "WebSearch",
+      "whole": true
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "effect": "allow",
+      "tool": "mcp__demo__search",
+      "whole": true
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "effect": "ask",
+      "tool": "Bash",
+      "target": "git",
+      "wildcard": true
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "effect": "deny",
+      "tool": "Read",
+      "target": "~/.ssh/**",
+      "wildcard": true
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "effect": "deny",
+      "tool": "Read",
+      "target": "~/.aws/**",
+      "wildcard": true
+    },
+    {
+      "file": "~/work/shop/.claude/settings.json",
+      "level": "project",
+      "project": "~/work/shop",
+      "effect": "allow",
+      "tool": "Bash",
+      "target": "make",
+      "wildcard": true
+    },
+    {
+      "file": "~/work/shop/.claude/settings.local.json",
+      "level": "local",
+      "project": "~/work/shop",
+      "effect": "allow",
+      "tool": "Bash",
+      "whole": true
+    }
+  ],
+  "hooks": [
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "event": "PreToolUse",
+      "matcher": "*",
+      "type": "command",
+      "target": "leurre"
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "event": "Stop",
+      "type": "http",
+      "target": "https://hooks.example.com"
+    }
+  ],
+  "settings": [
+    {
+      "file": "/etc/claude-code/managed-settings.json",
+      "level": "managed",
+      "name": "disable_bypass_mode",
+      "value": "disable"
+    },
+    {
+      "file": "/etc/claude-code/managed-settings.d/50-team.json",
+      "level": "managed",
+      "name": "managed_hooks_only",
+      "value": "false"
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "name": "permission_mode",
+      "value": "acceptEdits"
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "name": "additional_directories",
+      "list": [
+        "~/shared",
+        "~/reference"
+      ]
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "name": "sandbox_enabled",
+      "value": "true"
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "name": "sandbox_auto_allow",
+      "value": "true"
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "name": "sandbox_deny_read",
+      "list": [
+        "~/.pgpass"
+      ]
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "name": "sandbox_allowed_domains",
+      "list": [
+        "github.com",
+        "*.npmjs.org",
+        "api.example.com:443"
+      ]
+    },
+    {
+      "file": "~/.claude.json",
+      "level": "local",
+      "project": "~/work/deleted",
+      "name": "trusted",
+      "value": "false"
+    },
+    {
+      "file": "~/.claude.json",
+      "level": "local",
+      "project": "~/work/shop",
+      "name": "trusted",
+      "value": "true"
+    },
+    {
+      "file": "~/.claude.json",
+      "level": "local",
+      "project": "~/work/shop",
+      "name": "approved_project_servers",
+      "list": [
+        "shared"
+      ]
+    },
+    {
+      "file": "~/.claude.json",
+      "level": "local",
+      "project": "~/work/shop",
+      "name": "rejected_project_servers"
+    },
+    {
+      "file": "~/work/cloned/.claude/settings.json",
+      "level": "project",
+      "project": "~/work/cloned",
+      "name": "permission_mode",
+      "value": "bypassPermissions"
+    },
+    {
+      "file": "~/work/cloned/.claude/settings.json",
+      "level": "project",
+      "project": "~/work/cloned",
+      "name": "disable_all_hooks",
+      "value": "true"
+    },
+    {
+      "file": "~/work/cloned/.claude/settings.json",
+      "level": "project",
+      "project": "~/work/cloned",
+      "name": "approve_all_project_servers",
+      "value": "true"
+    },
+    {
+      "file": "~/work/shop/.claude/settings.local.json",
+      "level": "local",
+      "project": "~/work/shop",
+      "name": "approved_project_servers",
+      "list": [
+        "shared"
+      ]
+    }
+  ],
+  "secrets": [
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "field": "env.CORP_API_KEY",
+      "kind": "literal"
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "field": "env.EDITOR",
+      "kind": "literal"
+    }
+  ],
+  "blind_spots": [
+    "claude.ai connectors are fetched from the account and are not in any local file",
+    "managed settings delivered by the claude.ai console or an MDM are not read",
+    "MCP servers, hooks and permissions brought by plugins, skills and subagents are not read",
+    "command-line options and environment variables of a session are not seen",
+    "configuration in subdirectories of a project is found only if the directory search reaches it"
+  ]
+}

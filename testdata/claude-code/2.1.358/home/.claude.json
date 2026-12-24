@@ -1,0 +1,45 @@
+{
+  "numStartups": 12,
+  "oauthAccount": {"emailAddress": "leurre:fake-secret@example.com"},
+  "mcpServers": {
+    "demo": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@example/demo-mcp", "--root", "/srv/data", "--api-key", "leurre:fake-secret"],
+      "env": {"DEMO_TOKEN": "leurre:fake-secret", "FROM_SHELL": "${FROM_SHELL}"}
+    },
+    "files": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/home/user", "/home/user/work"],
+      "env": {}
+    }
+  },
+  "projects": {
+    "/home/user/work/shop": {
+      "allowedTools": [],
+      "mcpContextUris": [],
+      "mcpServers": {
+        "remote": {
+          "type": "http",
+          "url": "https://mcp.example.com/mcp?key=leurre:fake-secret",
+          "headers": {"Authorization": "Bearer leurre:fake-secret"}
+        },
+        "db": {
+          "type": "stdio",
+          "command": "uvx",
+          "args": ["example-postgres-mcp", "postgres://app:leurre:fake-secret@db.example.com:5432/shop"],
+          "env": {}
+        }
+      },
+      "enabledMcpjsonServers": ["shared"],
+      "disabledMcpjsonServers": [],
+      "hasTrustDialogAccepted": true
+    },
+    "/home/user/work/deleted": {
+      "allowedTools": [],
+      "mcpServers": {},
+      "hasTrustDialogAccepted": false
+    }
+  }
+}
