@@ -415,6 +415,23 @@ func TestFindMount(t *testing.T) {
 	}
 }
 
+func TestListFuse(t *testing.T) {
+	t.Parallel()
+	table := `36 35 98:0 / / rw - ext4 /dev/sda rw
+40 36 0:50 / /home/u/my\040sshfs rw shared:1 - fuse.sshfs host: rw
+41 36 0:51 / /mnt/ntfs rw - fuseblk /dev/sdb rw
+42 36 0:52 / /sys/fs/fuse/connections rw - fusectl none rw
+broken line
+`
+	got, err := listFuse(strings.NewReader(table))
+	if err != nil || strings.Join(got, "|") != "/home/u/my sshfs|/mnt/ntfs" {
+		t.Errorf("listFuse = %q, %v", got, err)
+	}
+	if _, err := FuseMounts(t.Context()); err != nil {
+		t.Error(err)
+	}
+}
+
 func FuzzFindMount(f *testing.F) {
 	f.Add("90 22 0:50 / /h ro - fuse backup ro\n", "/h")
 	f.Add(" - \n", "")
