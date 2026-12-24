@@ -59,6 +59,7 @@ func TestCheckCommand(t *testing.T) {
 		{"pkill -f mount-helper", true},
 		{"echo yes | leurre traps enable", true},
 		{"/usr/bin/leurre traps disable", true},
+		{"leurre scan | head", true},
 		{"leurre status", false},
 		{"systemctl --user disable leurre.service", true},
 		{"systemctl --user mask leurre", true},
