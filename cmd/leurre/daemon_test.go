@@ -174,19 +174,6 @@ func TestDaemonAndStatus(t *testing.T) {
 	}
 }
 
-func TestDaemonAllowUID(t *testing.T) {
-	t.Parallel()
-	getenv, _ := runtimeEnv(t)
-	startDaemon(t, getenv, "--allow-uid", strconv.Itoa(os.Getuid()+1000))
-	var out bytes.Buffer
-	if err := run(t.Context(), []string{"status"}, &out, io.Discard, getenv); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out.String(), "peers:    allow-list") {
-		t.Fatalf("status output %q, want allow-list peer mode", out.String())
-	}
-}
-
 func TestDaemonAndStatusErrors(t *testing.T) {
 	t.Parallel()
 	getenv, _ := runtimeEnv(t)
@@ -200,8 +187,6 @@ func TestDaemonAndStatusErrors(t *testing.T) {
 		{name: "daemon without runtime dir", args: []string{"daemon"}, getenv: noEnv, wantErr: ipc.ErrNoRuntimeDir},
 		{name: "status without runtime dir", args: []string{"status"}, getenv: noEnv, wantErr: ipc.ErrNoRuntimeDir},
 		{name: "status without daemon", args: []string{"status"}, getenv: getenv, wantErr: ipc.ErrDaemonNotRunning},
-		{name: "allow-uid not a number", args: []string{"daemon", "--allow-uid", "abc"}, getenv: getenv, wantMsg: "allow-uid"},
-		{name: "allow-uid too large", args: []string{"daemon", "--allow-uid", "5000000000"}, getenv: getenv, wantMsg: "not a valid UID"},
 		{name: "daemon extra args", args: []string{"daemon", "x"}, getenv: getenv, wantMsg: "unknown command"},
 	}
 	for _, tt := range tests {

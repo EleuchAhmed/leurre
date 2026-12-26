@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -20,6 +19,7 @@ import (
 	"github.com/EleuchAhmed/leurre/internal/keys"
 	"github.com/EleuchAhmed/leurre/internal/match"
 	"github.com/EleuchAhmed/leurre/internal/store"
+	"github.com/EleuchAhmed/leurre/internal/system"
 	"github.com/EleuchAhmed/leurre/internal/traps"
 	"github.com/EleuchAhmed/leurre/internal/traps/trapfs"
 )
@@ -30,48 +30,29 @@ const statusTimeout = 2 * time.Second
 const maxRetentionDays = 3650
 
 func newDaemonCmd(getenv func(string) string) *cobra.Command {
-	var allow []uint
 	var retentionDays uint
 	cmd := &cobra.Command{
 		Use:   "daemon",
 		Short: "Run the Leurre user daemon",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			uids, err := toUIDs(allow)
-			if err != nil {
-				return err
-			}
 			if retentionDays < 1 || retentionDays > maxRetentionDays {
 				return fmt.Errorf("--retention-days %d: must be between 1 and %d", retentionDays, maxRetentionDays)
 			}
 			return runDaemon(cmd.Context(), daemonConfig{
-				getenv: getenv, allow: uids, logOut: cmd.ErrOrStderr(),
+				getenv: getenv, logOut: cmd.ErrOrStderr(),
 				retention: time.Duration(retentionDays) * 24 * time.Hour, //nolint:gosec // bounded above
 			})
 		},
 	}
-	cmd.Flags().UintSliceVar(&allow, "allow-uid", nil,
-		"also accept clients with this UID (hardened mode, the daemon runs as another user); repeatable")
 	cmd.Flags().UintVar(&retentionDays, "retention-days", uint(store.DefaultRetention/(24*time.Hour)), "delete recorded events after this many days")
 	return cmd
-}
-
-func toUIDs(in []uint) ([]uint32, error) {
-	out := make([]uint32, 0, len(in))
-	for _, u := range in {
-		if u > math.MaxUint32 {
-			return nil, fmt.Errorf("--allow-uid %d: not a valid UID", u)
-		}
-		out = append(out, uint32(u))
-	}
-	return out, nil
 }
 
 // daemonConfig holds what runDaemon needs. Tests either inject traps and
 // a fingerprint key directly, or a fake keyring (D26 path).
 type daemonConfig struct {
 	getenv  func(string) string
-	allow   []uint32
 	logOut  io.Writer
 	traps   []match.Trap    // with keys: skip the master key and registry
 	keys    match.KeySource // with traps
@@ -108,15 +89,16 @@ func loadTraps(ctx context.Context, cfg daemonConfig, logger *slog.Logger) (load
 	if dataDir == "" || !filepath.IsAbs(home) {
 		return loadedTraps{}, errors.New("daemon: HOME (or XDG_DATA_HOME) must be an absolute path")
 	}
+	sys, hardened := system.From(cfg.getenv)
 	kr := cfg.keyring
-	if kr == nil {
+	if kr == nil && !hardened { // a system user has no keyring
 		kr = systemKeyring
 	}
 	master, err := keys.Load(ctx, kr, dataDir)
 	if err != nil {
 		return loadedTraps{}, fmt.Errorf("daemon: master key: %w", err)
 	}
-	if master.Storage() == keys.StorageFile {
+	if master.Storage() == keys.StorageFile && !hardened {
 		logger.WarnContext(ctx, "daemon: no usable system keyring; the master key is in a 0600 file in Leurre's data directory, readable by any process of this user (D26)")
 	}
 	setup, err := traps.Ensure(ctx, master, dataDir, home, logger)
@@ -144,7 +126,8 @@ func loadTraps(ctx context.Context, cfg daemonConfig, logger *slog.Logger) (load
 		created:  setup.Created,
 
 		files: &trapfs.Config{
-			Home: filepath.Clean(home), Socket: mount.Socket, Key: setup.ValueKey, Registry: setup.Registry, Logger: logger,
+			Home: filepath.Clean(home), Helper: mount, Key: setup.ValueKey, Registry: setup.Registry, Logger: logger,
+			UID: sys.UID, GID: sys.GID,
 		},
 	}, nil
 }
@@ -154,7 +137,10 @@ func loadTraps(ctx context.Context, cfg daemonConfig, logger *slog.Logger) (load
 // that the daemon says which protections are missing.
 func protectedPaths(getenv func(string) string, paths ipc.Paths) (out, skipped []string) {
 	out = []string{paths.Dir}
-	if home := getenv("HOME"); filepath.IsAbs(home) {
+	if paths.System {
+		out = append(out, keys.DataDir(getenv), keys.ConfigDir(getenv))
+		out = append(out, systemFiles("")...)
+	} else if home := getenv("HOME"); filepath.IsAbs(home) {
 		for _, p := range []string{".config/leurre", ".local/share/leurre", ".local/state/leurre", ".config/systemd/user/leurre.service", ".config/systemd/user/leurre-mount.service", ".config/systemd/user/leurre-watch.service"} {
 			out = append(out, filepath.Join(home, p))
 		}
@@ -186,13 +172,19 @@ func countIDs(ts []match.Trap) int {
 
 // runDaemon serves the socket until ctx is canceled (SIGINT/SIGTERM).
 func runDaemon(ctx context.Context, cfg daemonConfig) error {
-	getenv, allow := cfg.getenv, cfg.allow
+	getenv := cfg.getenv
 	logger := slog.New(slog.NewTextHandler(cfg.logOut, nil))
 	paths, err := ipc.ResolvePaths(getenv)
 	if err != nil {
 		return fmt.Errorf("daemon: %w", err)
 	}
-	l, err := ipc.Listen(ctx, paths)
+	sys, hardened := system.From(getenv)
+	var l *ipc.Listener
+	if hardened {
+		l, err = ipc.ListenActivated(getenv, paths)
+	} else {
+		l, err = ipc.Listen(ctx, paths)
+	}
 	if err != nil {
 		return fmt.Errorf("daemon: %w", err)
 	}
@@ -217,9 +209,9 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 	}
 	trapCount := countIDs(loaded.values)
 
-	policy := ipc.NewPeerPolicy(allow...)
-	if len(allow) > 0 {
-		logger.WarnContext(ctx, "daemon: --allow-uid is accepted, but other users cannot reach this socket yet (hardened-mode socket location is still open, DECISIONS.md)")
+	policy := ipc.NewPeerPolicy()
+	if hardened {
+		policy = ipc.NewPeerPolicy(sys.UID, 0) // the user, and root for `sudo leurre`
 	}
 	protected, skipped := protectedPaths(getenv, paths)
 	for _, what := range skipped {
@@ -227,7 +219,12 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 	}
 	// Stopped after the traps and the server, which feed it.
 	notifier := guard.NewNotifier(getenv, logger)
-	hist := startHistory(ctx, loaded, cfg.retention, notifier.Alert, logger)
+	relay := &guard.Relay{}
+	alert := notifier.Alert
+	if hardened {
+		alert = relay.Alert
+	}
+	hist := startHistory(ctx, loaded, cfg.retention, alert, logger)
 	defer hist.stop()
 	if loaded.files != nil {
 		loaded.files.Record, loaded.files.Missed, loaded.files.Lost = hist.trapRead, hist.missed, hist.trapsLost
@@ -250,7 +247,12 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 		}
 		s := watch.guard.Status()
 		s.LastDrift = watch.drift.LastLook()
-		s.LastHook, s.Notify = checker.lastCall(), notifier.Available()
+		s.LastHook, s.Relay = checker.lastCall(), hardened
+		if hardened {
+			s.Alerts = relay.Counts()
+		} else {
+			s.Notify = notifier.Available()
+		}
 		return &s
 	}
 	srv := &ipc.Server{
@@ -276,10 +278,12 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(serveCtx, l) }()
 
-	wg.Go(func() {
-		notifier.Probe(serveCtx, getenv)
-		notifier.Run(serveCtx)
-	})
+	if !hardened {
+		wg.Go(func() {
+			notifier.Probe(serveCtx, getenv)
+			notifier.Run(serveCtx)
+		})
+	}
 	if watch != nil {
 		wg.Go(func() { watch.guard.Run(serveCtx) })
 		wg.Go(func() { watch.drift.Run(serveCtx) })
@@ -289,7 +293,7 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 	case err != nil:
 		logger.ErrorContext(ctx, "daemon: watchdog disabled, systemd will restart the daemon", "err", err)
 	case ok:
-		wg.Go(func() { ipc.RunWatchdog(serveCtx, getenv, iv, selfCheck(l, paths.Socket), logger) })
+		wg.Go(func() { ipc.RunWatchdog(serveCtx, getenv, iv, selfCheck(l, srv, paths), logger) })
 	}
 	if err := ipc.Notify(ctx, getenv, "READY=1"); err != nil {
 		logger.WarnContext(ctx, "daemon: readiness notification failed", "err", err)
@@ -327,21 +331,46 @@ func awaitStop(ctx context.Context, served <-chan error) (err error, finished bo
 // selfCheck is the watchdog's health test (D24, L16): the socket path must
 // still be the socket this daemon bound, and a status request through it must
 // be answered by this very process.
-func selfCheck(l *ipc.Listener, socket string) func(context.Context) error {
+//
+// In hardened mode the socket belongs to the user, so the daemon cannot open
+// it: it tests its own answers on a private connection, and only root can
+// replace the socket.
+func selfCheck(l *ipc.Listener, srv *ipc.Server, paths ipc.Paths) func(context.Context) error {
 	pid := os.Getpid()
 	return func(ctx context.Context) error {
 		if err := l.CheckSocket(); err != nil {
 			return err
 		}
-		resp, err := ipc.Call(ctx, socket, ipc.Request{Type: ipc.TypeStatus})
+		var resp ipc.Response
+		var err error
+		if paths.System {
+			resp, err = callSelf(ctx, srv)
+		} else {
+			resp, err = paths.Call(ctx, ipc.Request{Type: ipc.TypeStatus})
+		}
 		if err != nil {
-			return err
+			return err //nolint:wrapcheck // already described
 		}
 		if resp.Status == nil || resp.Status.PID != pid {
 			return ipc.ErrSocketReplaced
 		}
 		return nil
 	}
+}
+
+func callSelf(ctx context.Context, srv *ipc.Server) (ipc.Response, error) {
+	client, server, err := ipc.Pair()
+	if err != nil {
+		return ipc.Response{}, err //nolint:wrapcheck // already described
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		srv.ServeConn(ctx, server)
+	}()
+	resp, err := ipc.CallConn(ctx, client, ipc.Request{Type: ipc.TypeStatus})
+	<-done
+	return resp, err //nolint:wrapcheck // already described
 }
 
 func newStatusCmd(getenv func(string) string) *cobra.Command {
@@ -359,8 +388,8 @@ func newStatusCmd(getenv func(string) string) *cobra.Command {
 var refusalHints = map[ipc.ErrorCode]string{
 	ipc.CodeBusy:               "the daemon is serving too many connections; retry, and check which process holds them",
 	ipc.CodePeerRejected:       "the daemon does not accept this user",
-	ipc.CodeUnsupportedVersion: "the daemon speaks another protocol version; restart it with `systemctl --user restart leurre`",
-	ipc.CodeInternal:           "internal daemon error; see its logs (`journalctl --user -u leurre`)",
+	ipc.CodeUnsupportedVersion: "the daemon speaks another protocol version; restart it",
+	ipc.CodeInternal:           "internal daemon error; see its logs",
 }
 
 func runStatus(ctx context.Context, getenv func(string) string, out io.Writer) error {
@@ -370,13 +399,13 @@ func runStatus(ctx context.Context, getenv func(string) string, out io.Writer) e
 	}
 	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
 	defer cancel()
-	resp, err := ipc.Call(ctx, paths.Socket, ipc.Request{Type: ipc.TypeStatus})
+	resp, err := paths.Call(ctx, ipc.Request{Type: ipc.TypeStatus})
 	var re *ipc.RemoteError
 	switch {
 	case errors.Is(err, ipc.ErrDaemonNotRunning):
-		return fmt.Errorf("status: %w (start it with `systemctl --user start leurre` or `leurre daemon`)", err)
+		return fmt.Errorf("status: %w (start it with `%s`)", err, serviceCmd(getenv, "start"))
 	case errors.Is(err, ipc.ErrUnsupportedVersion):
-		return fmt.Errorf("status: %w: restart the daemon with `systemctl --user restart leurre`", err)
+		return fmt.Errorf("status: %w: restart the daemon with `%s`", err, serviceCmd(getenv, "restart"))
 	case errors.As(err, &re):
 		hint, ok := refusalHints[re.Code]
 		if !ok {
@@ -393,14 +422,25 @@ func runStatus(ctx context.Context, getenv func(string) string, out io.Writer) e
 	_, err = fmt.Fprintf(out,
 		"daemon:   running\nversion:  %s\nprotocol: %d\npid:      %d\nstarted:  %s\nuptime:   %s\npeers:    %s\nsocket:   %s\ntraps:    %d\nfiles:    %s\nhistory:  %s\nhook:     %s\ndrift:    %s\nalerts:   %s\nkey:      %s\n",
 		s.Version, s.Protocol, s.PID, s.StartedAt.Format(time.RFC3339),
-		time.Duration(s.UptimeSeconds)*time.Second, s.PeerMode, paths.Socket, s.Traps, trapFilesText(s.TrapFiles), historyText(s.History), hooksText(s.Guard, time.Now()), driftText(s.Guard, time.Now()), alertsText(s.Guard), keyStorageText(s.KeyStorage))
+		time.Duration(s.UptimeSeconds)*time.Second, s.PeerMode, paths.Socket, s.Traps, trapFilesText(s.TrapFiles), historyText(s.History), hooksText(s.Guard, time.Now()), driftText(s.Guard, time.Now()), alertsText(s.Guard), keyStorageText(s.KeyStorage, paths.System))
 	if err != nil {
 		return fmt.Errorf("status: %w", err)
 	}
 	return nil
 }
 
-func keyStorageText(storage string) string {
+// serviceCmd is the command that acts on the daemon's service.
+func serviceCmd(getenv func(string) string, verb string) string {
+	if _, hardened := system.From(getenv); hardened {
+		return "sudo systemctl " + verb + " leurre"
+	}
+	return "systemctl --user " + verb + " leurre"
+}
+
+func keyStorageText(storage string, hardened bool) string {
+	if hardened && storage == string(keys.StorageFile) {
+		return "file of the leurre system user, not readable by your programs"
+	}
 	if storage == string(keys.StorageFile) {
 		return "file (WARNING: no system keyring; any process of this user can read the master key and tell traps from real secrets)"
 	}

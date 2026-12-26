@@ -24,7 +24,11 @@ type op string
 const (
 	opMount   op = "mount"
 	opUnmount op = "unmount"
+	opCreate  op = "create"
+	opRemove  op = "remove"
 )
+
+func (o op) known() bool { return o == opMount || o == opUnmount || o == opCreate || o == opRemove }
 
 // Code is a refusal reason. It never carries a path (A9).
 type Code string
@@ -70,7 +74,7 @@ func decodeRequest(line []byte) (request, error) {
 	if err := decodeStrict(line, &r); err != nil {
 		return request{}, err
 	}
-	if r.V != protocolVersion || (r.Op != opMount && r.Op != opUnmount) || r.Dir == "" {
+	if r.V != protocolVersion || !r.Op.known() || r.Dir == "" {
 		return request{}, errMalformed
 	}
 	return r, nil

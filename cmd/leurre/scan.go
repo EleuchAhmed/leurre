@@ -19,6 +19,7 @@ import (
 	"github.com/EleuchAhmed/leurre/internal/graph"
 	"github.com/EleuchAhmed/leurre/internal/keys"
 	"github.com/EleuchAhmed/leurre/internal/report"
+	"github.com/EleuchAhmed/leurre/internal/system"
 	"github.com/EleuchAhmed/leurre/internal/traps"
 	"github.com/EleuchAhmed/leurre/internal/traps/mounter"
 )
@@ -92,6 +93,9 @@ func scan(ctx context.Context, getenv func(string) string, systemRoot string) (r
 		return report.Scan{}, err
 	}
 	env := collectors.Env{Home: home, OS: operatingSystem(), Getenv: getenv, SystemRoot: systemRoot}
+	if sys, ok := system.From(getenv); ok { // `sudo leurre scan` runs as the daemon
+		env.For = &sys.UID
+	}
 	var limits []string
 	var known bool
 	if env.Walker, known = trapExclusion(ctx, getenv); !known {
@@ -166,10 +170,10 @@ func collect(ctx context.Context, env collectors.Env, extra []string) (report.Sc
 // neither key nor registry: without a registry there is no trap.
 func trapExclusion(ctx context.Context, getenv func(string) string) (traps.Exclusion, bool) {
 	dataDir := keys.DataDir(getenv)
-	if _, err := os.Lstat(filepath.Join(dataDir, traps.RegistryFile)); err != nil {
+	if _, err := os.Lstat(filepath.Join(dataDir, traps.RegistryFile)); err != nil { //nolint:gosec // the directory comes from the caller's own environment, or is fixed (D36)
 		return traps.Exclusion{}, errors.Is(err, fs.ErrNotExist)
 	}
-	master, err := keys.Load(ctx, systemKeyring, dataDir)
+	master, err := keys.Load(ctx, keyringFor(getenv), dataDir)
 	if err != nil {
 		return traps.Exclusion{}, false
 	}

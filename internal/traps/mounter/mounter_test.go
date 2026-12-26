@@ -66,7 +66,7 @@ func playDaemon(dir string) error {
 	if err != nil {
 		return err
 	}
-	conn, err := RequestMount(ctx, paths.Socket, dir)
+	conn, err := RequestMount(ctx, paths, dir)
 	if err != nil {
 		return err
 	}
@@ -113,8 +113,9 @@ func needFuse(t *testing.T) {
 }
 
 type env struct {
-	home, runtime, dir, socket string
-	log                        *syncBuffer
+	home, runtime, dir string
+	helper             ipc.Paths
+	log                *syncBuffer
 }
 
 type syncBuffer struct {
@@ -162,7 +163,7 @@ func startHelper(t *testing.T, cred ipc.PeerCredFunc) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.socket = paths.Socket
+	e.helper = paths
 	ctx, cancel := context.WithCancel(context.Background())
 	l, err := ipc.Listen(ctx, paths)
 	if err != nil {
@@ -208,7 +209,7 @@ func TestMountServeUnmount(t *testing.T) {
 	needFuse(t)
 	t.Parallel()
 	e, ctx := startHelper(t, nil), testCtx(t)
-	conn, err := RequestMount(ctx, e.socket, e.dir)
+	conn, err := RequestMount(ctx, e.helper, e.dir)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, e.log)
 	}
@@ -219,13 +220,13 @@ func TestMountServeUnmount(t *testing.T) {
 	if got, err := catFile(ctx, filepath.Join(e.dir, "note.txt")); err != nil || got != fileText {
 		t.Fatalf("cat = %q, %v", got, err)
 	}
-	_, err = RequestMount(ctx, e.socket, e.dir)
+	_, err = RequestMount(ctx, e.helper, e.dir)
 	wantCode(t, err, CodeAlreadyMounted)
-	if err := RequestUnmount(ctx, e.socket, e.dir); err != nil {
+	if err := RequestUnmount(ctx, e.helper, e.dir); err != nil {
 		t.Fatal(err)
 	}
 	srv.Wait() // the unmount ends the server
-	wantCode(t, RequestUnmount(ctx, e.socket, e.dir), CodeNotMounted)
+	wantCode(t, RequestUnmount(ctx, e.helper, e.dir), CodeNotMounted)
 	if strings.Contains(e.log.String(), decoyName) {
 		t.Errorf("the log names the decoy directory:\n%s", e.log)
 	}
@@ -281,7 +282,7 @@ func TestHardenedDaemon(t *testing.T) {
 	if got, err := catFile(ctx, file); err == nil || !strings.Contains(got, "not connected") {
 		t.Errorf("after the daemon's death: cat = %q, %v; want a dead mount", got, err)
 	}
-	if err := RequestUnmount(ctx, e.socket, e.dir); err != nil {
+	if err := RequestUnmount(ctx, e.helper, e.dir); err != nil {
 		t.Errorf("clean up dead mount: %v", err)
 	}
 }
@@ -349,7 +350,7 @@ func TestMountRefused(t *testing.T) {
 			if tt.dir != nil {
 				dir = tt.dir(e)
 			}
-			_, err := RequestMount(ctx, e.socket, dir)
+			_, err := RequestMount(ctx, e.helper, dir)
 			wantCode(t, err, CodeNotAllowed)
 		})
 	}
@@ -360,7 +361,7 @@ func TestOtherUserRejected(t *testing.T) {
 	e := startHelper(t, func(*net.UnixConn) (ipc.PeerCred, error) {
 		return ipc.PeerCred{UID: uint32(os.Getuid()) + 1, PID: 1}, nil
 	})
-	if _, err := RequestMount(testCtx(t), e.socket, e.dir); err == nil {
+	if _, err := RequestMount(testCtx(t), e.helper, e.dir); err == nil {
 		t.Fatal("another user's request was accepted")
 	}
 	if !strings.Contains(e.log.String(), "peer rejected") {
@@ -373,14 +374,14 @@ func TestBadClients(t *testing.T) {
 	t.Parallel()
 	e, ctx := startHelper(t, nil), testCtx(t)
 	for _, msg := range []string{"", "\n", "{}\n", strings.Repeat("a", 2*maxLine), `{"v":1,"op":"exec","dir":"/"}` + "\n"} {
-		c, err := ipc.Dial(ctx, e.socket)
+		c, err := e.helper.Dial(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
 		_, _ = c.Write([]byte(msg))
 		_ = c.Close()
 	}
-	wantCode(t, RequestUnmount(ctx, e.socket, e.dir), CodeNotMounted)
+	wantCode(t, RequestUnmount(ctx, e.helper, e.dir), CodeNotMounted)
 }
 
 func TestFindMount(t *testing.T) {
@@ -460,4 +461,39 @@ func FuzzDecodeMessages(f *testing.F) {
 			t.Errorf("unknown code accepted: %q", r.Error)
 		}
 	})
+}
+
+// TestCreateRemove: the helper makes and deletes decoy directories only, and
+// never the user's files (hardened mode, D36).
+func TestCreateRemove(t *testing.T) {
+	e := startHelper(t, nil)
+	ctx := testCtx(t)
+	if err := RequestRemove(ctx, e.helper, e.dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(e.dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("still there: %v", err)
+	}
+	if err := RequestCreate(ctx, e.helper, e.dir); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(e.dir); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("%v, %v", fi, err)
+	}
+	mine := filepath.Join(e.dir, "mine")
+	if err := os.WriteFile(mine, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, RequestRemove(ctx, e.helper, e.dir), CodeNotAllowed)
+	wantCode(t, RequestCreate(ctx, e.helper, e.dir), CodeNotAllowed)
+	other := filepath.Join(e.home, "documents")
+	wantCode(t, RequestCreate(ctx, e.helper, other), CodeNotAllowed)
+	wantCode(t, RequestRemove(ctx, e.helper, other), CodeNotAllowed)
+	if err := errors.Join(os.Remove(mine), os.Remove(e.dir), os.Symlink(e.runtime, e.dir)); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, RequestCreate(ctx, e.helper, e.dir), CodeNotAllowed)
+	if err := os.Remove(e.dir); err != nil {
+		t.Fatal(err)
+	}
 }

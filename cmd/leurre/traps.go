@@ -18,7 +18,9 @@ import (
 	"github.com/EleuchAhmed/leurre/internal/traps/trapfs"
 )
 
-const restartHint = "Restart the daemon to apply: systemctl --user restart leurre\n"
+func restartHint(getenv func(string) string) string {
+	return "Restart the daemon to apply: " + serviceCmd(getenv, "restart") + "\n"
+}
 
 func newTrapsCmd(getenv func(string) string) *cobra.Command {
 	cmd := &cobra.Command{
@@ -65,7 +67,7 @@ func openInstallation(ctx context.Context, getenv func(string) string, logOut io
 	if err != nil {
 		return nil, fmt.Errorf("mount helper: %w", err)
 	}
-	master, err := keys.Load(ctx, systemKeyring, dataDir)
+	master, err := keys.Load(ctx, keyringFor(getenv), dataDir)
 	if err != nil {
 		return nil, fmt.Errorf("master key: %w", err)
 	}
@@ -83,7 +85,7 @@ func openInstallation(ctx context.Context, getenv func(string) string, logOut io
 		return nil, fmt.Errorf("traps: %w", err)
 	}
 	return &installation{
-		cfg: trapfs.Config{Home: filepath.Clean(home), Socket: paths.Socket, Key: setup.ValueKey, Registry: setup.Registry, Logger: logger},
+		cfg: trapfs.Config{Home: filepath.Clean(home), Helper: paths, Key: setup.ValueKey, Registry: setup.Registry, Logger: logger},
 		dir: dir, dataDir: dataDir, regKey: regKey,
 	}, nil
 }
@@ -93,6 +95,24 @@ func (in *installation) save(ctx context.Context) error {
 		return fmt.Errorf("traps: %w", err)
 	}
 	return nil
+}
+
+func (in *installation) createDir(ctx context.Context) error {
+	if in.cfg.Helper.System {
+		ctx, cancel := context.WithTimeout(ctx, statusTimeout)
+		defer cancel()
+		return mounter.RequestCreate(ctx, in.cfg.Helper, in.dir) //nolint:wrapcheck // already described
+	}
+	return os.MkdirAll(in.dir, 0o700) //nolint:wrapcheck,gosec // the caller adds the command; a planned decoy directory
+}
+
+func (in *installation) removeDir(ctx context.Context) error {
+	if in.cfg.Helper.System {
+		ctx, cancel := context.WithTimeout(ctx, statusTimeout)
+		defer cancel()
+		return mounter.RequestRemove(ctx, in.cfg.Helper, in.dir) //nolint:wrapcheck // already described
+	}
+	return os.Remove(in.dir) //nolint:wrapcheck,gosec // the caller adds the command; a planned decoy directory
 }
 
 func enableTraps(ctx context.Context, getenv func(string) string, in io.Reader, out, logOut io.Writer) error {
@@ -121,7 +141,7 @@ func enableTraps(ctx context.Context, getenv func(string) string, in io.Reader, 
 		}
 	}
 	if reg.Files && mounted {
-		_, err := fmt.Fprintf(out, "Trap files are already enabled. If `leurre status` does not show them: %s", restartHint)
+		_, err := fmt.Fprintf(out, "Trap files are already enabled. If `leurre status` does not show them: %s", restartHint(getenv))
 		return err //nolint:wrapcheck // output error
 	}
 
@@ -134,14 +154,14 @@ func enableTraps(ctx context.Context, getenv func(string) string, in io.Reader, 
 	if err := confirm(in); err != nil {
 		return fmt.Errorf("traps enable: %w", err)
 	}
-	if err := os.MkdirAll(inst.dir, 0o700); err != nil {
+	if err := inst.createDir(ctx); err != nil {
 		return fmt.Errorf("traps enable: %w", err)
 	}
 	reg.Files = true
 	if err := inst.save(ctx); err != nil {
-		return errors.Join(fmt.Errorf("traps enable: %w", err), os.Remove(inst.dir))
+		return errors.Join(fmt.Errorf("traps enable: %w", err), inst.removeDir(ctx))
 	}
-	_, err = fmt.Fprint(out, "Trap files enabled. "+restartHint)
+	_, err = fmt.Fprint(out, "Trap files enabled. "+restartHint(getenv))
 	return err //nolint:wrapcheck // output error
 }
 
@@ -167,7 +187,7 @@ func disableTraps(ctx context.Context, getenv func(string) string, out, logOut i
 	if !removed {
 		msg = "Trap files disabled. The directory was kept because it holds files that are not Leurre's:\n  " + inst.dir + "\n"
 	}
-	_, err = fmt.Fprint(out, msg+restartHint)
+	_, err = fmt.Fprint(out, msg+restartHint(getenv))
 	return err //nolint:wrapcheck // output error
 }
 

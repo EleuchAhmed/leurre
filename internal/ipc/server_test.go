@@ -759,3 +759,72 @@ func TestListenRefusesWritableParent(t *testing.T) {
 		t.Fatalf("Listen under a world-writable parent = %v, want %v", err, ErrUnsafeDir)
 	}
 }
+
+// TestActivatedSocket: the daemon takes only the socket that systemd made at
+// the expected path, in a directory that others cannot change (D36).
+func TestActivatedSocket(t *testing.T) {
+	t.Parallel()
+	dir := shortDir(t)
+	p := Paths{Dir: dir, Socket: filepath.Join(dir, socketName), System: true}
+	file := func(path string) *os.File {
+		t.Helper()
+		l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = l.Close() })
+		f, err := l.File()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	if _, err := listenerFrom(file(filepath.Join(dir, "other")), p, ownUID()); !errors.Is(err, ErrNotActivated) {
+		t.Errorf("other socket: %v", err)
+	}
+	if _, err := listenerFrom(file(p.Socket), p, ownUID()+1); !errors.Is(err, ErrUnsafeDir) {
+		t.Errorf("directory of someone else: %v", err)
+	}
+	if err := os.Remove(p.Socket); err != nil {
+		t.Fatal(err)
+	}
+	l, err := listenerFrom(file(p.Socket), p, ownUID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(l.CheckSocket(), l.Close()); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Lstat(p.Socket); err != nil {
+		t.Errorf("the daemon deleted systemd's socket: %v", err)
+	}
+	if _, err := ListenActivated(func(string) string { return "" }, p); !errors.Is(err, ErrNotActivated) {
+		t.Errorf("started by hand: %v", err)
+	}
+	// A client refuses a server that is not root's.
+	if _, err := p.Dial(testDeadline(t)); err == nil {
+		t.Error("a socket in a directory of this user was accepted")
+	}
+}
+
+func testDeadline(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+func TestCallConn(t *testing.T) {
+	t.Parallel()
+	client, server, err := Pair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &Server{Handler: &BaseHandler{Version: "dev", PID: 7, PeerMode: PeerAllowList}, Policy: NewPeerPolicy(ownUID() + 1)}
+	ctx := testDeadline(t)
+	go srv.ServeConn(ctx, server)
+	resp, err := CallConn(ctx, client, Request{Type: TypeStatus})
+	if err != nil || resp.Status == nil || resp.Status.PID != 7 {
+		t.Fatalf("%+v, %v", resp, err)
+	}
+}

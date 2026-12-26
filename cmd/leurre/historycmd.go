@@ -19,6 +19,7 @@ import (
 	"github.com/EleuchAhmed/leurre/internal/keys"
 	"github.com/EleuchAhmed/leurre/internal/report"
 	"github.com/EleuchAhmed/leurre/internal/store"
+	"github.com/EleuchAhmed/leurre/internal/system"
 )
 
 const maxHistoryLimit = 100_000
@@ -69,10 +70,10 @@ func readEvents(ctx context.Context, getenv func(string) string, since time.Time
 	if dataDir == "" {
 		return h, errors.New("HOME (or XDG_DATA_HOME) must be an absolute path")
 	}
-	if _, err := os.Lstat(filepath.Join(dataDir, store.FileName)); errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(dataDir, store.FileName)); errors.Is(err, fs.ErrNotExist) { //nolint:gosec // the directory comes from the caller's own environment, or is fixed (D36)
 		return h, nil
 	}
-	master, err := keys.Load(ctx, systemKeyring, dataDir)
+	master, err := keys.Load(ctx, keyringFor(getenv), dataDir)
 	if err != nil {
 		return h, fmt.Errorf("master key: %w", err)
 	}
@@ -101,6 +102,9 @@ func readEvents(ctx context.Context, getenv func(string) string, since time.Time
 // value: the only proof that makes a path "observed".
 func observations(ctx context.Context, getenv func(string) string) (seen []graph.Observation, problem string) {
 	h, err := readEvents(ctx, getenv, time.Time{}, maxHistoryLimit)
+	if _, hardened := system.From(getenv); err != nil && hardened {
+		return nil, "Only root can read the history in hardened mode: observed paths are shown as possible. Use `sudo leurre scan` to see them."
+	}
 	if err != nil {
 		return nil, "The history could not be read: paths that were observed are shown as possible."
 	}
@@ -128,12 +132,12 @@ func daemonState(ctx context.Context, getenv func(string) string) []string {
 	}
 	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
 	defer cancel()
-	resp, err := ipc.Call(ctx, paths.Socket, ipc.Request{Type: ipc.TypeStatus})
+	resp, err := paths.Call(ctx, ipc.Request{Type: ipc.TypeStatus})
 	if err != nil || resp.Status == nil {
 		return []string{down}
 	}
 	var out []string
-	if resp.Status.KeyStorage == string(keys.StorageFile) {
+	if resp.Status.KeyStorage == string(keys.StorageFile) && !paths.System {
 		out = append(out, "No system keyring: any program of this user can read the master key, hence the history, and tell traps from real secrets.")
 	}
 	switch resp.Status.TrapFiles {
@@ -156,7 +160,7 @@ func daemonState(ctx context.Context, getenv func(string) string) []string {
 	case g.Hooks == ipc.HooksLost:
 		out = append(out, "Leurre's hook was removed, changed or overridden in Claude Code's settings: possible tampering.")
 	}
-	if g := resp.Status.Guard; g != nil && !g.Notify {
+	if g := resp.Status.Guard; g != nil && !g.Notify && !g.Relay {
 		out = append(out, "Alerts cannot be shown on the desktop: look at `leurre history`.")
 	}
 	return out

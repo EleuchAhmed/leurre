@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 )
@@ -28,6 +29,7 @@ var (
 	errOutside     = errors.New("symbolic link leaves the allowed directory")
 	errLoop        = errors.New("too many symbolic links")
 	errExcluded    = errors.New("inside a trap or a FUSE mount")
+	errForeign     = errors.New("not readable by the user")
 	errTooLarge    = errors.New("file too large")
 	errTooManyDirs = errors.New("too many files in the directory")
 )
@@ -61,6 +63,17 @@ func (a Access) Resolve(ctx context.Context, path string) (string, error) {
 type guard struct {
 	walker Walker
 	mounts []string
+	user   *uint32
+}
+
+// allowed reports whether g.user can read the open file: its own, or one that
+// everyone can read. Groups are not looked up.
+func (g guard) allowed(fi fs.FileInfo) bool {
+	if g.user == nil {
+		return true
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	return ok && (st.Uid == *g.user || st.Mode&0o004 != 0)
 }
 
 func (g guard) blocked(path string) bool {
@@ -164,6 +177,10 @@ func (g guard) open(ctx context.Context, root, path string, dir bool) (*os.File,
 	if err != nil || !os.SameFile(fi, now) {
 		_ = f.Close()
 		return nil, errNotRegular
+	}
+	if !g.allowed(now) {
+		_ = f.Close()
+		return nil, errForeign
 	}
 	return f, nil
 }

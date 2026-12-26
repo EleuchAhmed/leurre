@@ -24,6 +24,7 @@ import (
 	"github.com/EleuchAhmed/leurre/internal/keys"
 	"github.com/EleuchAhmed/leurre/internal/report"
 	"github.com/EleuchAhmed/leurre/internal/store"
+	"github.com/EleuchAhmed/leurre/internal/system"
 	"github.com/EleuchAhmed/leurre/packaging"
 )
 
@@ -52,15 +53,27 @@ type setup struct {
 }
 
 func newInstallCmd(getenv func(string) string) *cobra.Command {
-	var dry bool
+	var dry, hardened bool
+	var user string
 	cmd := &cobra.Command{
 		Use:   "install",
 		Short: "Install the daemon and the Claude Code hook, after confirmation",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := newSetup(getenv, cmd.InOrStdin(), cmd.OutOrStdout())
-			if err == nil {
-				err = s.install(cmd.Context(), dry)
+			if user != "" && !hardened {
+				return errors.New("install: --user goes with --hardened")
+			}
+			var err error
+			if hardened {
+				var h *hardenedSetup
+				if h, err = newHardenedSetup(getenv, cmd.InOrStdin(), cmd.OutOrStdout(), user); err == nil {
+					err = h.install(cmd.Context(), dry)
+				}
+			} else {
+				var s *setup
+				if s, err = newSetup(getenv, cmd.InOrStdin(), cmd.OutOrStdout()); err == nil {
+					err = s.install(cmd.Context(), dry)
+				}
 			}
 			if err != nil {
 				return fmt.Errorf("install: %w", err)
@@ -69,6 +82,8 @@ func newInstallCmd(getenv func(string) string) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&dry, "dry-run", false, "show the changes and stop")
+	cmd.Flags().BoolVar(&hardened, "hardened", false, "run the daemon as a system user, so that an agent cannot stop it or remove the hook (needs sudo)")
+	cmd.Flags().StringVar(&user, "user", "", "with --hardened: the user to protect (default: the one who called sudo)")
 	return cmd
 }
 
@@ -78,9 +93,17 @@ func newUninstallCmd(getenv func(string) string) *cobra.Command {
 		Short: "Remove the Claude Code hook and the daemon, after confirmation",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := newSetup(getenv, cmd.InOrStdin(), cmd.OutOrStdout())
-			if err == nil {
-				err = s.uninstall(cmd.Context())
+			var err error
+			if os.Getuid() == 0 {
+				var h *hardenedSetup
+				if h, err = newHardenedSetup(getenv, cmd.InOrStdin(), cmd.OutOrStdout(), ""); err == nil {
+					err = h.uninstall(cmd.Context())
+				}
+			} else {
+				var s *setup
+				if s, err = newSetup(getenv, cmd.InOrStdin(), cmd.OutOrStdout()); err == nil {
+					err = s.uninstall(cmd.Context())
+				}
 			}
 			if err != nil {
 				return fmt.Errorf("uninstall: %w", err)
@@ -107,6 +130,9 @@ func (s *setup) prepare() error {
 	}
 	if os.Getuid() == 0 {
 		return errors.New("run this as yourself, not as root")
+	}
+	if _, hardened := system.From(s.getenv); hardened {
+		return errors.New("already installed in hardened mode: use `sudo leurre install --hardened` or `sudo leurre uninstall`")
 	}
 	config := filepath.Join(s.home, ".claude")
 	if dir := s.getenv("CLAUDE_CONFIG_DIR"); filepath.IsAbs(dir) {
@@ -369,7 +395,7 @@ func (s *setup) status(ctx context.Context) (*ipc.Status, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
 	defer cancel()
-	resp, err := ipc.Call(ctx, paths.Socket, ipc.Request{Type: ipc.TypeStatus})
+	resp, err := paths.Call(ctx, ipc.Request{Type: ipc.TypeStatus})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // already described
 	}
@@ -396,14 +422,17 @@ func (s *setup) waitDaemon(ctx context.Context) error {
 }
 
 func (s *setup) forget(ctx context.Context) error {
-	if _, err := os.Lstat(filepath.Join(s.dataDir, store.FileName)); err != nil {
+	if _, err := os.Lstat(filepath.Join(s.dataDir, store.FileName)); err != nil { //nolint:gosec // the directory comes from the caller's own environment, or is fixed (D36)
 		return nil // no store, no baseline
 	}
-	if err := forgetBaseline(ctx, s.dataDir); err != nil {
+	if err := forgetBaseline(ctx, s.getenv, s.dataDir); err != nil {
 		return fmt.Errorf("the change is done, but it will raise an alert (`leurre guard accept`): %w", err)
 	}
 	return nil
 }
+
+// harmlessCall is an event that Leurre has no objection to.
+const harmlessCall = `{"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": "/nonexistent"}}`
 
 // runInstalledHook sends a harmless read to the installed binary, as Claude
 // Code would: no objection is an empty answer.
@@ -411,7 +440,7 @@ func (s *setup) runInstalledHook(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, s.exe, "hook", "claude-code", "pre-tool-use") //nolint:gosec // our own binary, checked by checkExe
-	cmd.Stdin = strings.NewReader(`{"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": "/nonexistent"}}`)
+	cmd.Stdin = strings.NewReader(harmlessCall)
 	out, err := cmd.Output()
 	if err != nil {
 		return fmt.Errorf("run the hook: %w", err)
@@ -555,18 +584,26 @@ func stepsText(p graph.Path) string {
 	return report.Plain(strings.Join(out, ", "))
 }
 
-// readReport reads the paths of a JSON report. It only comes back as text,
-// but anyone may have written it.
-func readReport(file string) ([]graph.Path, error) {
-	f, err := os.OpenFile(file, os.O_RDONLY|unix.O_NONBLOCK, 0) //nolint:gosec // named by the user
+func readRegular(file string, limit int64) ([]byte, error) {
+	f, err := os.OpenFile(file, os.O_RDONLY|unix.O_NONBLOCK, 0) //nolint:gosec // named by the user, or a fixed system path
 	if err != nil {
-		return nil, fmt.Errorf("read the report: %w", err)
+		return nil, err //nolint:wrapcheck // the caller adds the context
 	}
 	defer func() { _ = f.Close() }()
 	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
-		return nil, errors.New("read the report: not a regular file")
+		return nil, errors.New("not a regular file")
 	}
-	data, err := io.ReadAll(io.LimitReader(f, maxReport+1))
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err == nil && int64(len(data)) > limit {
+		err = errors.New("too large")
+	}
+	return data, err //nolint:wrapcheck // the caller adds the context
+}
+
+// readReport reads the paths of a JSON report. It only comes back as text,
+// but anyone may have written it.
+func readReport(file string) ([]graph.Path, error) {
+	data, err := readRegular(file, maxReport)
 	if err != nil {
 		return nil, fmt.Errorf("read the report: %w", err)
 	}
@@ -574,7 +611,7 @@ func readReport(file string) ([]graph.Path, error) {
 		SchemaVersion int          `json:"schema_version"`
 		Paths         []graph.Path `json:"paths"`
 	}
-	if len(data) > maxReport || json.Unmarshal(data, &doc) != nil {
+	if json.Unmarshal(data, &doc) != nil {
 		return nil, errors.New("not a report of `leurre scan --format json`")
 	}
 	if doc.SchemaVersion != report.SchemaVersion {

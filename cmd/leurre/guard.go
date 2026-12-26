@@ -26,6 +26,7 @@ import (
 	"github.com/EleuchAhmed/leurre/internal/ipc"
 	"github.com/EleuchAhmed/leurre/internal/keys"
 	"github.com/EleuchAhmed/leurre/internal/store"
+	"github.com/EleuchAhmed/leurre/internal/system"
 	"github.com/EleuchAhmed/leurre/internal/traps"
 	"github.com/EleuchAhmed/leurre/internal/traps/mounter"
 )
@@ -70,16 +71,27 @@ func newWatchers(getenv func(string) string, l loadedTraps, h *history, logger *
 			cfg.TrapIDs = append(cfg.TrapIDs, string(t.ID))
 		}
 	}
+	sys, hardened := system.From(getenv)
 	cfg.Env = func(ctx context.Context) (collectors.Env, error) {
 		mounts, err := mounter.FuseMounts(ctx)
 		if err != nil {
 			return collectors.Env{}, fmt.Errorf("mounts: %w", err)
 		}
-		return collectors.Env{Home: home, OS: operatingSystem(), Getenv: getenv, SystemRoot: "", Walker: walker, FuseMounts: mounts}, nil
+		env := collectors.Env{Home: home, OS: operatingSystem(), Getenv: getenv, SystemRoot: "", Walker: walker, FuseMounts: mounts}
+		if hardened {
+			env.For = &sys.UID
+		}
+		return env, nil
 	}
 	cfg.Files = []string{filepath.Join(keys.ConfigDir(getenv), classesFile)}
-	for _, u := range units {
-		p := filepath.Join(home, ".config", "systemd", "user", u)
+	own := systemFiles("")
+	if !hardened {
+		own = nil
+		for _, u := range units {
+			own = append(own, filepath.Join(home, ".config", "systemd", "user", u))
+		}
+	}
+	for _, p := range own {
 		cfg.Files = append(cfg.Files, p)
 		cfg.Dirs = append(cfg.Dirs, p+".d")
 	}
@@ -197,6 +209,9 @@ func driftText(g *ipc.GuardStatus, now time.Time) string {
 }
 
 func alertsText(g *ipc.GuardStatus) string {
+	if g != nil && g.Relay {
+		return "sent to `leurre watch`, which shows them on the desktop if your session can"
+	}
 	if g != nil && g.Notify {
 		return "shown on the desktop"
 	}
@@ -221,11 +236,21 @@ func runWatch(ctx context.Context, getenv func(string) string, logOut io.Writer)
 	if err != nil {
 		return fmt.Errorf("watch: %w", err)
 	}
-	n := guard.NewNotifier(getenv, logger)
+	session := getenv
+	if paths.System { // the bus is still in the session's directory
+		session = func(k string) string {
+			if k == "XDG_RUNTIME_DIR" {
+				k = system.SessionRuntimeDir
+			}
+			return getenv(k)
+		}
+	}
+	n := guard.NewNotifier(session, logger)
+	follow := &guard.Follower{Notifier: n}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		n.Probe(ctx, getenv)
+		n.Probe(ctx, session)
 		n.Run(ctx)
 	}()
 	if err := ipc.Notify(ctx, getenv, "READY=1"); err != nil {
@@ -233,10 +258,11 @@ func runWatch(ctx context.Context, getenv func(string) string, logOut io.Writer)
 	}
 	(&guard.Heartbeat{
 		Alive: func(ctx context.Context) error {
-			resp, err := ipc.Call(ctx, paths.Socket, ipc.Request{Type: ipc.TypeStatus})
+			resp, err := paths.Call(ctx, ipc.Request{Type: ipc.TypeStatus})
 			if err == nil && resp.Status == nil {
 				err = ipc.ErrMalformed
 			}
+			follow.Update(resp.Status)
 			return err
 		},
 		Notifier: n, Logger: logger, Every: heartbeatEvery, Misses: heartbeatMisses,
@@ -273,7 +299,7 @@ func acceptGuard(ctx context.Context, getenv func(string) string, in io.Reader, 
 	if dataDir == "" {
 		return errors.New("HOME (or XDG_DATA_HOME) must be an absolute path")
 	}
-	if _, err := os.Lstat(filepath.Join(dataDir, store.FileName)); errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(dataDir, store.FileName)); errors.Is(err, fs.ErrNotExist) { //nolint:gosec // the directory comes from the caller's own environment, or is fixed (D36)
 		_, err := fmt.Fprintln(out, "Nothing to accept: the daemon has not run yet.")
 		return err //nolint:wrapcheck // output error
 	}
@@ -285,7 +311,7 @@ func acceptGuard(ctx context.Context, getenv func(string) string, in io.Reader, 
 	if err := confirm(in); err != nil {
 		return err
 	}
-	if err := forgetBaseline(ctx, dataDir); err != nil {
+	if err := forgetBaseline(ctx, getenv, dataDir); err != nil {
 		return err
 	}
 	_, err := fmt.Fprintln(out, "Accepted. `leurre status` shows it within a minute.")
@@ -294,8 +320,8 @@ func acceptGuard(ctx context.Context, getenv func(string) string, in io.Reader, 
 
 // forgetBaseline makes the guard start again from what it finds. The store
 // must exist.
-func forgetBaseline(ctx context.Context, dataDir string) error {
-	master, err := keys.Load(ctx, systemKeyring, dataDir)
+func forgetBaseline(ctx context.Context, getenv func(string) string, dataDir string) error {
+	master, err := keys.Load(ctx, keyringFor(getenv), dataDir)
 	if err != nil {
 		return fmt.Errorf("master key: %w", err)
 	}

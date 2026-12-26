@@ -7,3 +7,8 @@ import "embed"
 //
 //go:embed systemd/*.service
 var Units embed.FS
+
+// System holds the files of hardened mode: system/leurre* and sysusers.conf.
+//
+//go:embed system/*
+var System embed.FS

@@ -27,11 +27,14 @@ const (
 // Config describes the traps to serve.
 type Config struct {
 	Home     string
-	Socket   string // the mount helper's
-	Key      []byte // trap-value subkey
+	Helper   ipc.Paths // the mount helper's
+	Key      []byte    // trap-value subkey
 	Registry traps.Registry
 	Logger   *slog.Logger
 	NoFuse   bool // tests: force the degraded mode
+	// UID and GID own the trap files that readers see. With Helper.System
+	// the daemon is another user; otherwise they are its own.
+	UID, GID uint32
 	// Record, if set, receives each read that is logged, and Missed the
 	// number of reads over the log's limit. Neither may block: the reader
 	// is waiting.
@@ -78,6 +81,10 @@ func Start(ctx context.Context, cfg Config) (*Service, error) {
 	if ferr == nil {
 		return s, nil
 	}
+	if cfg.Helper.System {
+		// The daemon cannot write regular files in the user's home (D36).
+		return nil, fmt.Errorf("trap files need FUSE in hardened mode: %w", ferr)
+	}
 	cfg.Logger.WarnContext(ctx, "traps: FUSE cannot be used, falling back to degraded mode: reads are seen, but not who reads", "err", ferr)
 	if err := s.startFiles(ctx); err != nil {
 		return nil, fmt.Errorf("trap files: %w", err)
@@ -107,8 +114,11 @@ func (s *Service) startFuse(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	conn, err := mounter.RequestMount(ctx, s.cfg.Socket, s.dir)
-	if errors.Is(err, ipc.ErrDaemonNotRunning) {
+	if s.cfg.Helper.System {
+		dir.uid, dir.gid = s.cfg.UID, s.cfg.GID
+	}
+	conn, err := mounter.RequestMount(ctx, s.cfg.Helper, s.dir)
+	if errors.Is(err, ipc.ErrDaemonNotRunning) && !s.cfg.Helper.System {
 		// No helper: works when the daemon is not sandboxed (D27).
 		conn, err = mounter.Mount(ctx, s.cfg.Home, s.dir)
 	}
@@ -239,16 +249,16 @@ func (s *Service) Stop(ctx context.Context) error {
 }
 
 func (s *Service) unmount(ctx context.Context) error {
-	return Unmount(ctx, s.cfg.Home, s.cfg.Socket, s.dir)
+	return Unmount(ctx, s.cfg.Home, s.cfg.Helper, s.dir)
 }
 
 // Unmount detaches the trap directory through the helper, or directly when
 // there is no helper. It does nothing if it is not mounted.
-func Unmount(ctx context.Context, home, socket, dir string) error {
+func Unmount(ctx context.Context, home string, helper ipc.Paths, dir string) error {
 	ctx, cancel := context.WithTimeout(ctx, mountTimeout)
 	defer cancel()
-	err := mounter.RequestUnmount(ctx, socket, dir)
-	if errors.Is(err, ipc.ErrDaemonNotRunning) {
+	err := mounter.RequestUnmount(ctx, helper, dir)
+	if errors.Is(err, ipc.ErrDaemonNotRunning) && !helper.System {
 		err = mounter.Unmount(ctx, home, dir)
 	}
 	var refused *mounter.RefusedError
@@ -269,11 +279,22 @@ func Remove(ctx context.Context, cfg Config) (removed bool, err error) {
 	if !traps.IsDecoyDir(cfg.Home, dir) {
 		return false, errors.New("trap files: not a decoy directory of this home")
 	}
-	if err := Unmount(ctx, cfg.Home, cfg.Socket, dir); err != nil {
+	if err := Unmount(ctx, cfg.Home, cfg.Helper, dir); err != nil {
 		return false, err
 	}
 	if err := removeFiles(cfg.Key, cfg.Registry.Traps); err != nil {
 		return false, err
+	}
+	if cfg.Helper.System {
+		ctx, cancel := context.WithTimeout(ctx, mountTimeout)
+		defer cancel()
+		var refused *mounter.RefusedError
+		if err := mounter.RequestRemove(ctx, cfg.Helper, dir); errors.As(err, &refused) {
+			return false, nil
+		} else if err != nil {
+			return false, err //nolint:wrapcheck // already described
+		}
+		return true, nil
 	}
 	if err := os.Remove(filepath.Clean(dir)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return false, nil // not empty: the user's files

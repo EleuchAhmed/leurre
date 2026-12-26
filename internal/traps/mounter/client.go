@@ -13,20 +13,34 @@ import (
 	"github.com/EleuchAhmed/leurre/internal/ipc"
 )
 
-// RequestMount asks the helper behind socket to mount dir and returns the
+// RequestMount asks the helper to mount dir and returns the
 // FUSE connection, which the caller owns. ctx needs a deadline.
-func RequestMount(ctx context.Context, socket, dir string) (*os.File, error) {
-	return call(ctx, socket, request{V: protocolVersion, Op: opMount, Dir: dir})
+func RequestMount(ctx context.Context, helper ipc.Paths, dir string) (*os.File, error) {
+	return call(ctx, helper, request{V: protocolVersion, Op: opMount, Dir: dir})
 }
 
-// RequestUnmount asks the helper behind socket to detach the mount on dir.
-func RequestUnmount(ctx context.Context, socket, dir string) error {
-	_, err := call(ctx, socket, request{V: protocolVersion, Op: opUnmount, Dir: dir})
+// RequestUnmount asks the helper to detach the mount on dir.
+func RequestUnmount(ctx context.Context, helper ipc.Paths, dir string) error {
+	_, err := call(ctx, helper, request{V: protocolVersion, Op: opUnmount, Dir: dir})
 	return err
 }
 
-func call(ctx context.Context, socket string, req request) (_ *os.File, err error) {
-	conn, err := ipc.Dial(ctx, socket)
+// RequestCreate asks the helper to make the decoy directory. In hardened mode
+// the daemon's user cannot write in the home directory (D36).
+func RequestCreate(ctx context.Context, helper ipc.Paths, dir string) error {
+	_, err := call(ctx, helper, request{V: protocolVersion, Op: opCreate, Dir: dir})
+	return err
+}
+
+// RequestRemove asks the helper to delete the decoy directory, if it is
+// empty.
+func RequestRemove(ctx context.Context, helper ipc.Paths, dir string) error {
+	_, err := call(ctx, helper, request{V: protocolVersion, Op: opRemove, Dir: dir})
+	return err
+}
+
+func call(ctx context.Context, helper ipc.Paths, req request) (_ *os.File, err error) {
+	conn, err := helper.Dial(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("mount helper: %w", err)
 	}

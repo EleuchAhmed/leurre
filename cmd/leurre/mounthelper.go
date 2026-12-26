@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/EleuchAhmed/leurre/internal/ipc"
+	"github.com/EleuchAhmed/leurre/internal/system"
 	"github.com/EleuchAhmed/leurre/internal/traps/mounter"
 )
 
@@ -36,15 +37,26 @@ func runMountHelper(ctx context.Context, getenv func(string) string, logOut io.W
 	if err != nil {
 		return fmt.Errorf("mount-helper: %w", err)
 	}
-	l, err := ipc.Listen(ctx, paths)
-	if err != nil {
+	var l *ipc.Listener
+	var allow []uint32
+	if paths.System {
+		uid, _, err := system.DaemonID()
+		if err != nil {
+			return fmt.Errorf("mount-helper: %w", err)
+		}
+		allow = []uint32{uid}
+		l, err = ipc.ListenActivated(getenv, paths)
+		if err != nil {
+			return fmt.Errorf("mount-helper: %w", err)
+		}
+	} else if l, err = ipc.Listen(ctx, paths); err != nil {
 		return fmt.Errorf("mount-helper: %w", err)
 	}
 	defer func() { err = errors.Join(err, l.Close()) }()
 	if err := ipc.Notify(ctx, getenv, "READY=1"); err != nil {
 		logger.WarnContext(ctx, "mount-helper: readiness notification failed", "err", err)
 	}
-	srv := &mounter.Server{Home: home, Logger: logger}
+	srv := &mounter.Server{Home: home, Logger: logger, Allow: allow}
 	if err := srv.Serve(ctx, l); err != nil {
 		return fmt.Errorf("mount-helper: %w", err)
 	}

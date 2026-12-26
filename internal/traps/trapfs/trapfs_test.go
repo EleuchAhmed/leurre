@@ -70,11 +70,11 @@ func newConfig(t *testing.T) (Config, string, *syncBuffer) {
 	}
 	logs := &syncBuffer{}
 	cfg := Config{
-		Home: home, Socket: filepath.Join(home, "none", "mount.sock"), // no helper: direct mount
+		Home: home, Helper: ipc.Paths{Socket: filepath.Join(home, "none", "mount.sock")}, // no helper: direct mount
 		Key: bytes.Repeat([]byte{7}, 32), Registry: reg, Logger: slog.New(slog.NewTextHandler(logs, nil)),
 	}
 	t.Cleanup(func() {
-		if err := Unmount(context.Background(), home, cfg.Socket, dir); err != nil {
+		if err := Unmount(context.Background(), home, cfg.Helper, dir); err != nil {
 			t.Errorf("cleanup: %v", err)
 		}
 	})

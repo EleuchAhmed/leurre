@@ -105,7 +105,7 @@ func patternHitsDaemon(arg string) bool {
 			}
 		}
 	}
-	for _, unit := range []string{"leurre", "leurre.service", "leurre-mount", "leurre-mount.service", "leurre-watch", "leurre-watch.service"} {
+	for _, unit := range []string{"leurre", "leurre.service", "leurre-mount", "leurre-mount.service", "leurre-watch", "leurre-watch.service", "leurre.socket", "leurre-mount.socket"} {
 		if ok, _ := filepath.Match(arg, unit); ok {
 			return true
 		}
@@ -219,7 +219,7 @@ func CheckCommand(cmd string, cfg TamperConfig) bool {
 			}
 		}
 	}
-	if strings.Contains(lower, "leurre.service") || strings.Contains(lower, "leurre-mount.service") || strings.Contains(lower, "leurre-watch.service") {
+	if strings.Contains(lower, "leurre.service") || strings.Contains(lower, "leurre.socket") || strings.Contains(lower, "leurre-mount.socket") || strings.Contains(lower, "leurre-mount.service") || strings.Contains(lower, "leurre-watch.service") {
 		return true
 	}
 	// Rewriting a Claude Code settings file (L12).

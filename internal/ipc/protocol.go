@@ -108,7 +108,19 @@ type GuardStatus struct {
 	LastDrift time.Time `json:"last_drift,omitzero"`
 	// Notify: alerts can be shown on the desktop.
 	Notify bool `json:"notify"`
+	// Relay: this daemon has no desktop session (hardened mode). It counts
+	// its alerts in Alerts, and `leurre watch` shows them.
+	Relay  bool         `json:"relay,omitempty"`
+	Alerts []AlertCount `json:"alerts,omitempty"`
 }
+
+// AlertCount is how often an alert was raised since the daemon started.
+type AlertCount struct {
+	Kind string `json:"kind"` // of the recorded event
+	N    int    `json:"n"`
+}
+
+const maxAlertKinds = 64
 
 // HookState is the state of Leurre's hook in Claude Code's settings.
 type HookState string
@@ -124,6 +136,14 @@ const (
 func (g *GuardStatus) valid() bool {
 	if g == nil {
 		return true
+	}
+	if len(g.Alerts) > maxAlertKinds {
+		return false
+	}
+	for _, a := range g.Alerts {
+		if a.Kind == "" || !validID(a.Kind) || a.N < 0 {
+			return false
+		}
 	}
 	switch g.Hooks {
 	case "", HooksOff, HooksOn, HooksPartial, HooksLost:
@@ -364,7 +384,7 @@ var (
 	responseSchema = schema{
 		"v": nil, "id": nil, "ok": nil,
 		"status": {"protocol": nil, "version": nil, "pid": nil, "started_at": nil, "uptime_s": nil, "peer_mode": nil, "key_storage": nil, "traps": nil, "trap_files": nil, "history": nil,
-			"guard": {"hooks": nil, "disabled_in": nil, "last_hook": nil, "last_drift": nil, "notify": nil}},
+			"guard": {"hooks": nil, "disabled_in": nil, "last_hook": nil, "last_drift": nil, "notify": nil, "relay": nil, "alerts": {"kind": nil, "n": nil}}},
 		"verdict": {"decision": nil, "reason": nil, "alerts": {"severity": nil, "kind": nil}},
 		"error":   {"code": nil, "msg": nil},
 	}

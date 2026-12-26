@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"sync/atomic"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 var callSeq atomic.Uint64
@@ -51,6 +53,53 @@ func Call(ctx context.Context, socketPath string, req Request) (Response, error)
 // *RemoteError; a missing or dead daemon is ErrDaemonNotRunning; every other
 // failure is an error the hook must treat as "no answer" (D4).
 func CallAs(ctx context.Context, socketPath string, serverUID uint32, req Request) (Response, error) {
+	return call(ctx, req, func() (*net.UnixConn, error) { return DialAs(ctx, socketPath, serverUID) })
+}
+
+// Call is CallAs with the server that these paths expect: this user, or in
+// hardened mode root, because systemd made the socket and only root can
+// replace it.
+func (p Paths) Call(ctx context.Context, req Request) (Response, error) {
+	return call(ctx, req, func() (*net.UnixConn, error) { return p.Dial(ctx) })
+}
+
+// Dial is DialAs with the server that these paths expect.
+func (p Paths) Dial(ctx context.Context) (*net.UnixConn, error) {
+	if p.System {
+		return dialChecked(ctx, p.Socket, 0, checkSystemDir)
+	}
+	return Dial(ctx, p.Socket)
+}
+
+// Pair returns the two ends of a private connection.
+func Pair() (client, server *net.UnixConn, err error) {
+	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		return nil, nil, fmt.Errorf("socket pair: %w", err)
+	}
+	var out [2]*net.UnixConn
+	var errs []error
+	for i, fd := range fds {
+		f := os.NewFile(uintptr(fd), "pair") //nolint:gosec // a valid file descriptor
+		c, err := net.FileConn(f)
+		errs = append(errs, err, f.Close())
+		out[i], _ = c.(*net.UnixConn)
+	}
+	if err := errors.Join(errs...); err != nil {
+		return nil, nil, fmt.Errorf("socket pair: %w", err)
+	}
+	return out[0], out[1], nil
+}
+
+// CallConn is CallAs on a connection that is already open. It closes it.
+func CallConn(ctx context.Context, conn *net.UnixConn, req Request) (Response, error) {
+	return call(ctx, req, func() (*net.UnixConn, error) {
+		dl, _ := ctx.Deadline()
+		return conn, conn.SetDeadline(dl)
+	})
+}
+
+func call(ctx context.Context, req Request, open func() (*net.UnixConn, error)) (Response, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return Response{}, ErrNoDeadline
 	}
@@ -60,7 +109,7 @@ func CallAs(ctx context.Context, socketPath string, serverUID uint32, req Reques
 	if req.ID == "" {
 		req.ID = "c" + strconv.FormatUint(callSeq.Add(1), 10)
 	}
-	conn, err := DialAs(ctx, socketPath, serverUID)
+	conn, err := open()
 	if err != nil {
 		return Response{}, err
 	}
@@ -104,7 +153,11 @@ func Dial(ctx context.Context, socketPath string) (*net.UnixConn, error) {
 // DialAs connects to a Leurre socket after checking that its directory and
 // the process behind it (SO_PEERCRED) belong to serverUID. The connection
 // carries ctx's deadline, which is required. The caller closes it.
-func DialAs(ctx context.Context, socketPath string, serverUID uint32) (_ *net.UnixConn, err error) {
+func DialAs(ctx context.Context, socketPath string, serverUID uint32) (*net.UnixConn, error) {
+	return dialChecked(ctx, socketPath, serverUID, checkDir)
+}
+
+func dialChecked(ctx context.Context, socketPath string, serverUID uint32, checkDir func(string, uint32) error) (_ *net.UnixConn, err error) {
 	dl, ok := ctx.Deadline()
 	if !ok {
 		return nil, ErrNoDeadline

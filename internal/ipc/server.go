@@ -150,6 +150,15 @@ func acquire(ctx context.Context, sem chan struct{}) bool {
 	}
 }
 
+// ServeConn serves one connection that did not come through a listener: the
+// daemon's test of itself in hardened mode, where it cannot open the socket of
+// the user.
+func (s *Server) ServeConn(ctx context.Context, conn *net.UnixConn) {
+	sv := &serving{Server: *s}
+	sv.setDefaults()
+	sv.serveConn(ctx, conn)
+}
+
 func (sv *serving) setDefaults() {
 	if sv.PeerCred == nil {
 		sv.PeerCred = SOPeerCred

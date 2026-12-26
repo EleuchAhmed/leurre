@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/EleuchAhmed/leurre/internal/intercept"
 	"github.com/EleuchAhmed/leurre/internal/ipc"
+	"github.com/EleuchAhmed/leurre/internal/system"
 )
 
 // hookDaemonBudget bounds parsing plus the daemon call, inside the 200 ms
@@ -95,7 +97,8 @@ var denyMessages = map[ipc.Reason]string{
 }
 
 func newHookCmd(getenv func(string) string) *cobra.Command {
-	return &cobra.Command{
+	var managed bool
+	cmd := &cobra.Command{
 		Use:   "hook <agent> <event>",
 		Short: "Agent hook entry point: leurre hook claude-code pre-tool-use|stop|subagent-stop",
 		// Any argument count: a wrong hook entry must still get an answer.
@@ -105,9 +108,19 @@ func newHookCmd(getenv func(string) string) *cobra.Command {
 			if len(args) == 2 {
 				agent, event = args[0], args[1]
 			}
+			if managed {
+				if system.Uncovered(getenv) {
+					return nil // managed settings apply to every user of the machine
+				}
+				if _, ok := system.From(getenv); !ok {
+					return answerMisconfigured(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), "hardened mode without "+system.ConfigPath)
+				}
+			}
 			return runHook(cmd.Context(), agent, event, cmd.InOrStdin(), cmd.OutOrStdout(), getenv)
 		},
 	}
+	cmd.Flags().BoolVar(&managed, "system", false, "called from the managed settings (hardened mode)")
+	return cmd
 }
 
 // runHook handles one hook event. Once the agent and event are known, it
@@ -117,6 +130,9 @@ func newHookCmd(getenv func(string) string) *cobra.Command {
 func runHook(ctx context.Context, agent, event string, in io.Reader, out io.Writer, getenv func(string) string) (err error) {
 	ctx, cancel := context.WithTimeout(ctx, hookDaemonBudget)
 	defer cancel()
+	if _, hardened := system.From(getenv); hardened {
+		out = hardenedText{out}
+	}
 
 	kind := ipc.Event(event)
 	switch {
@@ -193,7 +209,7 @@ func check(ctx context.Context, ev intercept.Event, getenv func(string) string) 
 	if err != nil {
 		return ipc.Verdict{}, fmt.Errorf("hook: %w", err)
 	}
-	resp, err := ipc.Call(ctx, paths.Socket, ipc.Request{Type: ipc.TypeCheck, Check: &ipc.CheckRequest{
+	resp, err := paths.Call(ctx, ipc.Request{Type: ipc.TypeCheck, Check: &ipc.CheckRequest{
 		Agent:    ipc.AgentClaudeCode,
 		Event:    ev.Kind,
 		Tool:     ev.Tool,
@@ -246,6 +262,16 @@ func responseMessage(ctx context.Context, ev intercept.Event, getenv func(string
 		}
 	}
 	return strings.Join(msgs, "\n")
+}
+
+// hardenedText corrects the way to disable Leurre in the messages.
+type hardenedText struct{ io.Writer }
+
+func (h hardenedText) Write(b []byte) (int, error) {
+	if _, err := h.Writer.Write(bytes.ReplaceAll(b, []byte(howToDisable), []byte("To disable Leurre deliberately, run `sudo leurre uninstall`."))); err != nil {
+		return 0, err //nolint:wrapcheck // the caller adds the context
+	}
+	return len(b), nil
 }
 
 type preToolUseOutput struct {

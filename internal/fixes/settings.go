@@ -49,6 +49,21 @@ func HookGroup(exe, event, arg string) Group {
 	return g
 }
 
+// ManagedSettings is Leurre's own managed settings file (hardened mode, D36).
+func ManagedSettings(exe string) ([]byte, error) {
+	events := map[string][]Group{}
+	for _, e := range hookEvents {
+		g := HookGroup(exe, e[0], e[1])
+		g.Hooks[0].Args = append(g.Hooks[0].Args, "--system")
+		events[e[0]] = []Group{g}
+	}
+	b, err := json.MarshalIndent(map[string]any{"hooks": events}, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("encode hooks: %w", err)
+	}
+	return append(b, '\n'), nil
+}
+
 // parse accepts what Claude Code does: standard JSON, an object. A name used
 // twice is refused: which one counts would be a guess.
 func parse(data []byte) (hujson.Value, *hujson.Object, error) {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"io/fs"
 	"os"
@@ -370,3 +371,32 @@ func TestNoFactFlood(t *testing.T) {
 		t.Errorf("%d rules, warnings %+v", len(inv.Rules), inv.Warnings)
 	}
 }
+
+// TestForUser: the hardened daemon can read every file, but refuses those
+// that the protected user could not read (L31).
+func TestForUser(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	private, public := filepath.Join(home, "private"), filepath.Join(home, "public")
+	if err := errors.Join(os.WriteFile(private, []byte("x"), 0o600), os.WriteFile(public, []byte("x"), 0o604)); err != nil { //nolint:gosec // the point
+		t.Fatal(err)
+	}
+	me, other := uint32(os.Getuid()), uint32(os.Getuid()+1) //nolint:gosec // uids fit in uint32
+	for name, tt := range map[string]struct {
+		user *uint32
+		file string
+		ok   bool
+	}{
+		"standard mode": {nil, private, true}, "own file": {&me, private, true},
+		"file of another user": {&other, private, false}, "file for everyone": {&other, public, true},
+	} {
+		_, err := Env{Home: home, Walker: noWalker{}, For: tt.user}.Access().ReadFile(t.Context(), tt.file, 10)
+		if (err == nil) != tt.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+type noWalker struct{ Walker }
+
+func (noWalker) Contains(string) bool { return false }

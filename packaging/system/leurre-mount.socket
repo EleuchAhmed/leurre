@@ -1,0 +1,14 @@
+# Leurre in hardened mode (D36): the socket of the mount helper. Only the
+# daemon may use it.
+
+[Unit]
+Description=Leurre mount helper socket
+
+[Socket]
+ListenStream=/run/leurre/mount.sock
+SocketUser=leurre
+SocketMode=0600
+DirectoryMode=0755
+
+[Install]
+WantedBy=sockets.target

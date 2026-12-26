@@ -49,12 +49,16 @@ type Env struct {
 	ProjectsOnly bool
 	// Fingerprints reads memory and rules files to set FileFact.Sum.
 	Fingerprints bool
+	// For, if set, is the user whose files these are. The hardened daemon can
+	// read every file: it must not read, through a link that an agent made,
+	// what this user could not (D36).
+	For *uint32
 }
 
 func (e Env) guard() guard {
 	home := filepath.Clean(e.Home)
 	mounts := slices.DeleteFunc(slices.Clone(e.FuseMounts), func(m string) bool { return within(m, home) })
-	return guard{walker: e.Walker, mounts: mounts}
+	return guard{walker: e.Walker, mounts: mounts, user: e.For}
 }
 
 // Inventory is what one agent's configuration says. It holds no secret

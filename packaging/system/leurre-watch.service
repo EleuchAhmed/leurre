@@ -1,0 +1,25 @@
+# Leurre in hardened mode (D36): shows the daemon's alerts in the desktop
+# session of the protected user, and says when the daemon stops answering.
+# Installed for every user (/etc/systemd/user), active for one.
+
+[Unit]
+Description=Leurre heartbeat: shows the alerts of the daemon
+Documentation=https://github.com/EleuchAhmed/leurre
+ConditionUser=@UID@
+
+[Service]
+Type=notify
+ExecStart=@EXE@ watch
+Restart=always
+RestartSec=1
+UMask=0077
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=default.target

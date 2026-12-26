@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EleuchAhmed/leurre/internal/ipc"
 	"github.com/EleuchAhmed/leurre/internal/traps/trapfs"
 )
 
@@ -128,7 +129,9 @@ func TestTrapFilesEndToEnd(t *testing.T) {
 	if dir == taken {
 		t.Fatal("the user's directory was reused")
 	}
-	t.Cleanup(func() { _ = trapfs.Unmount(context.Background(), getenv("HOME"), "/nonexistent/s", dir) })
+	t.Cleanup(func() {
+		_ = trapfs.Unmount(context.Background(), getenv("HOME"), ipc.Paths{Socket: "/nonexistent/s"}, dir)
+	})
 
 	spawn(t, getenv, "", "mount-helper")
 	sock := filepath.Join(getenv("XDG_RUNTIME_DIR"), "leurre", "mount.sock")

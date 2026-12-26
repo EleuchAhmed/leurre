@@ -25,7 +25,15 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := runIO(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, os.Getenv); err != nil {
+	getenv, done, err := enterMode(ctx, os.Args[1:])
+	if done {
+		stop()
+		os.Exit(exitCode(err))
+	}
+	if err == nil {
+		err = runIO(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, getenv)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "leurre:", err)
 		stop()
 		os.Exit(1)

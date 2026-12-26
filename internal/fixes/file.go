@@ -67,6 +67,14 @@ func Plan(ctx context.Context, path string, edit func([]byte) ([]byte, error)) (
 	return c, err
 }
 
+// PlanShared is Plan for a system file, that every user can read. The caller
+// is root.
+func PlanShared(ctx context.Context, path string, edit func([]byte) ([]byte, error)) (Change, error) {
+	c, err := Plan(ctx, path, edit)
+	c.mode = 0o644
+	return c, err
+}
+
 // Needed reports whether the change does something.
 func (c Change) Needed() bool {
 	return c.Existed != (c.After != nil) || !bytes.Equal(c.Before, c.After)
@@ -193,7 +201,11 @@ func (c Change) write() error {
 		}
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(c.Path), 0o700); err != nil {
+	dirMode := fs.FileMode(0o700)
+	if c.mode&0o004 != 0 && !c.Existed {
+		dirMode = 0o755
+	}
+	if err := os.MkdirAll(filepath.Dir(c.Path), dirMode); err != nil {
 		return fmt.Errorf("create directory: %w", err)
 	}
 	return write(c.Path, c.After, c.mode)
@@ -265,6 +277,16 @@ func (j *Journal) Undone(ctx context.Context, c Change) error {
 		return j.save()
 	}
 	return nil
+}
+
+// Clean deletes an empty journal and its empty directories.
+func (j *Journal) Clean() {
+	if len(j.Entries) > 0 {
+		return
+	}
+	_ = os.Remove(filepath.Join(j.dir, JournalFile))
+	_ = os.Remove(filepath.Join(j.dir, backupDir)) // fails if there is a backup
+	_ = os.Remove(j.dir)
 }
 
 // Preview shows the lines that change. A settings file can hold secrets

@@ -8,10 +8,13 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/EleuchAhmed/leurre/internal/system"
 )
 
 const (
@@ -42,6 +45,9 @@ type Paths struct {
 	Dir    string
 	Socket string
 	Lock   string
+	// System: the directory belongs to root and systemd made the socket
+	// (hardened mode, D36).
+	System bool
 }
 
 // ResolvePaths returns the runtime paths under $XDG_RUNTIME_DIR/leurre. There
@@ -58,6 +64,7 @@ func ResolvePaths(getenv func(string) string) (Paths, error) {
 		Socket: filepath.Join(dir, socketName),
 		Lock:   filepath.Join(dir, lockName),
 	}
+	_, p.System = system.From(getenv)
 	if len(p.Socket) > maxSocketPath {
 		return Paths{}, fmt.Errorf("%w: %d bytes, limit %d", ErrPathTooLong, len(p.Socket), maxSocketPath)
 	}
@@ -134,6 +141,18 @@ func checkParent(dir string) error {
 	return nil
 }
 
+// checkSystemDir requires a real directory that only root can change.
+func checkSystemDir(dir string, root uint32) error {
+	var st unix.Stat_t
+	if err := unix.Lstat(dir, &st); err != nil {
+		return fmt.Errorf("check runtime directory: %w", err)
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Uid != root || st.Mode&0o022 != 0 {
+		return fmt.Errorf("%w: %s must be a directory that only root can write", ErrUnsafeDir, dir)
+	}
+	return nil
+}
+
 func ownUID() uint32 { return uint32(os.Getuid()) } //nolint:gosec // a uid fits in uint32
 
 // Listener is the daemon's socket listener. It holds the single-instance
@@ -184,6 +203,44 @@ func Listen(ctx context.Context, paths Paths) (*Listener, error) {
 		return nil, fmt.Errorf("check socket: no inode information")
 	}
 	return &Listener{UnixListener: l, lock: lock, paths: paths, ino: st.Ino, dev: st.Dev}, nil
+}
+
+// ErrNotActivated: in hardened mode, systemd makes the socket.
+var ErrNotActivated = errors.New("in hardened mode, this command is started by systemd only")
+
+// firstActivated is the first descriptor that systemd passes.
+const firstActivated = 3
+
+// ListenActivated returns the socket that systemd made for this service. The
+// daemon cannot make it itself: it belongs to another user (D36).
+func ListenActivated(getenv func(string) string, paths Paths) (*Listener, error) {
+	if getenv("LISTEN_PID") != strconv.Itoa(os.Getpid()) || getenv("LISTEN_FDS") != "1" {
+		return nil, ErrNotActivated
+	}
+	return listenerFrom(os.NewFile(firstActivated, "socket"), paths, 0)
+}
+
+// listenerFrom takes over f, which must be the socket at the expected path.
+func listenerFrom(f *os.File, paths Paths, root uint32) (*Listener, error) {
+	defer func() { _ = f.Close() }() // FileListener keeps a copy
+	if err := checkSystemDir(paths.Dir, root); err != nil {
+		return nil, err
+	}
+	nl, err := net.FileListener(f)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrNotActivated, err)
+	}
+	l, ok := nl.(*net.UnixListener)
+	if !ok || l.Addr().String() != paths.Socket {
+		_ = nl.Close()
+		return nil, fmt.Errorf("%w: not the expected socket", ErrNotActivated)
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(paths.Socket, &st); err != nil {
+		_ = l.Close()
+		return nil, fmt.Errorf("check socket: %w", err)
+	}
+	return &Listener{UnixListener: l, paths: paths, ino: st.Ino, dev: st.Dev}, nil //nolint:unconvert // width differs per architecture
 }
 
 // ErrSocketReplaced means the file at the socket path is no longer the socket
@@ -250,6 +307,10 @@ func (l *Listener) Close() error {
 		// Serve may already have closed the accepting socket.
 		if err := l.UnixListener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
 			errs = append(errs, fmt.Errorf("close socket: %w", err))
+		}
+		if l.lock == nil { // systemd runs one daemon
+			l.closeErr = errors.Join(errs...)
+			return
 		}
 		if err := l.lock.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("release lock: %w", err))

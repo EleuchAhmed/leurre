@@ -27,6 +27,8 @@ type Server struct {
 	Home     string
 	Logger   *slog.Logger
 	PeerCred ipc.PeerCredFunc // nil: ipc.SOPeerCred
+	// Allow are other users to accept: the daemon's in hardened mode.
+	Allow []uint32
 }
 
 // Serve runs until ctx is canceled. The caller closes l.
@@ -63,7 +65,7 @@ func (s *Server) serveConn(ctx context.Context, conn *net.UnixConn) {
 		peerCred = ipc.SOPeerCred
 	}
 	cred, err := peerCred(conn)
-	if err != nil || !ipc.NewPeerPolicy().Allows(cred.UID) {
+	if err != nil || !ipc.NewPeerPolicy(s.Allow...).Allows(cred.UID) {
 		s.Logger.WarnContext(ctx, "mount-helper: peer rejected", "uid", cred.UID, "pid", cred.PID, "err", err)
 		return
 	}
@@ -106,8 +108,14 @@ func (s *Server) handle(ctx context.Context, line []byte) (*os.File, error) {
 	if err != nil {
 		return nil, &RefusedError{CodeMalformed}
 	}
-	if req.Op == opUnmount {
+	switch req.Op {
+	case opUnmount:
 		return nil, Unmount(ctx, s.Home, req.Dir)
+	case opCreate:
+		return nil, Create(ctx, s.Home, req.Dir)
+	case opRemove:
+		return nil, Remove(ctx, s.Home, req.Dir)
+	case opMount:
 	}
 	return Mount(ctx, s.Home, req.Dir)
 }

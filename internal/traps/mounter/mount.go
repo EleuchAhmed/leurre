@@ -117,6 +117,45 @@ func Abort(ctx context.Context, home, dir string) error {
 	return nil
 }
 
+// Create makes the decoy directory dir, if nothing is there.
+func Create(ctx context.Context, home, dir string) error {
+	if err := checkUnmounted(ctx, home, dir); err != nil {
+		return err
+	}
+	if traps.CheckPlacementDir(home, dir) != nil {
+		return &RefusedError{CodeNotAllowed}
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return errors.New("the decoy directory cannot be created")
+	}
+	return checkTarget(home, dir)
+}
+
+// Remove deletes the decoy directory dir if it is empty.
+func Remove(ctx context.Context, home, dir string) error {
+	if err := checkUnmounted(ctx, home, dir); err != nil {
+		return err
+	}
+	if err := unix.Rmdir(dir); err != nil && !errors.Is(err, unix.ENOENT) {
+		return &RefusedError{CodeNotAllowed} // the user's files
+	}
+	return nil
+}
+
+func checkUnmounted(ctx context.Context, home, dir string) error {
+	if !traps.IsDecoyDir(home, dir) {
+		return &RefusedError{CodeNotAllowed}
+	}
+	m, err := isMounted(ctx, dir)
+	if err != nil {
+		return err
+	}
+	if m.ours || m.other {
+		return &RefusedError{CodeAlreadyMounted}
+	}
+	return nil
+}
+
 // checkTarget requires an existing, empty, real directory of this user,
 // outside any git repository: mounting must never hide real files.
 func checkTarget(home, dir string) error {
