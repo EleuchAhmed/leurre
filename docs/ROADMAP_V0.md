@@ -154,8 +154,8 @@ Acceptance: §7 "Hook removed from the settings file" (L1) raises an alert (`Tes
 
 ## M11 — Drift
 
-- [ ] Graph diff between scans: new MCP server, connector, extension, permission, agent version, removed hook
-- [ ] Memory files (`CLAUDE.md`, agent memory) fingerprinted; modification = drift alert, content never stored (A7)
+- [x] Diff between two looks of the daemon: new MCP server, connector, extension, permission, agent version, removed hook, leak path (D34; `TestCompare`, `TestPaths`, `TestVersion`, `TestDriftEndToEnd`)
+- [x] Memory files (`CLAUDE.md`, agent memory) fingerprinted; modification = drift alert, content never stored (A7; `TestFingerprints`, `TestDriftEndToEnd`)
 
 ## M12 — Hardened mode and installation
 

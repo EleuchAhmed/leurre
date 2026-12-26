@@ -513,7 +513,7 @@ Any new dependency must be justified in an entry in this file.
 - The descriptions of MCP tools are not read: a poisoned one is flagged only because its server is unknown. A known package that becomes hostile is not flagged.
 - Agent behavior changes between versions; this code must be checked with each new version of a definition. Older Claude Code versions start in manual mode: the map then overstates the risk.
 - Codex profiles chosen with `--profile`, partial `ask` and `deny` rules, and exact (non-wildcard) allow rules are not weighed.
-- Nothing produces observations yet: until M8 and M10, every path is "possible".
+- Observations come from the history (D32).
 
 ---
 
@@ -543,7 +543,7 @@ Any new dependency must be justified in an entry in this file.
 **Consequences.**
 - Number, time and kind of events can be read without the key.
 - A process of the same user can still delete the file or rows: missing rows are not detected (R1, guard in M10).
-- Leak paths are not stored yet: `leurre scan` still stores nothing. Drift (M11) adds their table with its own migration, sealed the same way. Events are not linked to paths yet, so every path is still "possible" (M9).
+- Leak paths are not stored yet: `leurre scan` still stores nothing. Drift keeps a sealed snapshot of them (D34). Events are not linked to paths yet, so every path is still "possible" (M9).
 - New indirect dependencies, from SQLite: `modernc.org/libc`, `mathutil`, `memory`, `dustin/go-humanize`, `google/uuid`, `mattn/go-isatty`, `ncruces/go-strftime`, `remyoudompheng/bigfft`.
 
 **Trap registry.** Supersedes one line of D26, which moved the registry into this database: it stays in `traps.reg` (accepted by the user, December 26, 2026). It is already sealed and replaced atomically, `leurre traps` changes it while the daemon runs, and a history can be set aside without loss of protection, whereas losing the registry changes every trap value.
@@ -609,6 +609,39 @@ Any new dependency must be justified in an entry in this file.
 - A normal shutdown of more than 2 minutes appears in the history as "not running", without a notification.
 - The Leurre binary itself is not fingerprinted: each update would raise an alert.
 - Only Claude Code's hook is watched; Codex has none yet.
+
+---
+
+## D34 — Drift: what changed in the agents
+
+**Context.** Block 6 and A7 ask for an alert when a leak path appears and when a memory file changes. D31 planned a table of paths for it (M11).
+
+**Decision.**
+- **The daemon compares** every minute the facts of the collectors, and the paths of the graph built from them, with the last snapshot. The first look raises nothing. Each difference is reported once, then becomes the new normal; there is nothing to accept.
+- **One snapshot**, sealed in the `meta` table of the store. This replaces the table planned in D31: only the last state is needed, and the history of changes is in the events.
+- **What is compared**: MCP servers (all collected fields, so a new program or argument counts), plugins (`enabledPlugins`), claude.ai connectors, hooks other than Leurre's (D33), permission rules and settings, agent versions, memory and instruction files, leak paths. One event per file, type and direction, with names.
+- **Memory files** (`CLAUDE.md`, `AGENTS.md`, `.claude/rules`, auto memory) are read only to compute a SHA-256, by the daemon and not by `leurre scan`. The content is neither kept nor shown.
+- **Paths** are followed by ID, without observations: a new one, or one that becomes easier. A path in one more project is not new.
+- **Desktop alerts** only for what reaches every session or adds a capability: MCP server added or changed, plugin or connector added, hooks, instructions of the user or managed level, a path that needs no click. Project instructions, auto memory, permissions and versions go to the history only: they change every day (L6).
+- **Agent version**: from the path the command links to, or the `package.json` above it. The agent is never executed (rule 6).
+- **A broken file** keeps what it said before until it can be read. A change is looked at again after 500 ms.
+- **After an update of Leurre** or of its definitions, the comparison starts again.
+- `claudeAiMcpEverConnected` is not documented; it was seen in a real `.claude.json` of 2.1.358. It lists connectors connected at least once, not those that are active.
+
+**Reasons.** Comparing facts rather than files ignores what does not matter: `.claude.json` changes at each session.
+
+**Rejected alternatives.**
+- Asking the user to accept each change: they would accept without reading (A7).
+- A desktop alert for each memory file: the agent writes its own memory all the time.
+- Running `claude --version`: executes a program that an agent can replace.
+
+**Consequences.**
+- A change made and undone within a minute can be missed, and so is a change made during an update of Leurre.
+- A masked value that changes (a token, the path of a URL) is not seen.
+- Without the store, changes made while the daemon is stopped are not seen.
+- An event says that a file changed, not what: the user has to read it.
+- A project that is cloned, or comes back, raises "added" lines for its files.
+- An agent installed where neither the daemon's `PATH` nor the usual directories lead (nvm) has no known version.
 
 ---
 
