@@ -1,6 +1,6 @@
 # THREAT_MODEL.md — Leurre
 
-> Version 0.6 — December 26, 2026. To be reviewed at each major version and each new building block.
+> Version 0.7 — December 26, 2026. To be reviewed at each major version and each new building block.
 
 This document covers two things:
 - **Part A**: the threats Leurre protects the user against (and how they can bypass Leurre).
@@ -95,7 +95,7 @@ Key points:
 | ID | Threat | Actor | Impact | Countermeasure | Residual risk |
 |---|---|---|---|---|---|
 | L1 | **Disabling**: `pkill leurre`, removal of hooks or traps | M3 | Leurre blinded | Heartbeat + notification; fingerprints of hooks and traps; commands targeting Leurre blocked by the hook; outbound tools denied if the daemon does not respond (D4); **hardened mode**: system-managed hooks + daemon under another user (D7) | A window of a few seconds; an agent that first modifies the hook itself is only seen at the next check. Shell checks (D25): names, PIDs (numeric), `-1`/`-u`, `pkill` regexes tested against the daemon's name, unit globs; obfuscated commands remain possible |
-| L2 | **Report theft** | M4 | Complete attack plan | Event details encrypted, bound to their row, files `0600` (D31, `TestNoPlaintext`); key derived from the master key; masked exports (M9) | If the keyring is unlocked and M3 acts as the user, it can read the reports. The number, time and kind of events are in plaintext |
+| L2 | **Report theft** | M4 | Complete attack plan | Event details encrypted, bound to their row, files `0600` (D31, `TestNoPlaintext`); key derived from the master key; `leurre history` denied to agents; exports masked, names replaced in the one to share (D32, `TestNothingLeaks`) | If the keyring is unlocked and M3 acts as the user, it can read the reports. The number, time and kind of events are in plaintext |
 | L3 | **Injection into Leurre's LLM** | M1, M2 | Misleading explanation ("all is well") | The LLM receives only structured results; it never changes a severity | Clumsy wording possible, with no effect on results |
 | L4 | **Hostile config attacking the parsers** | M2 | Crash, out-of-scope read, code execution | Bounded size, depth, elements and facts; links resolved step by step, kept in the project, then opened through `os.Root`; FIFOs and devices never opened; no code evaluated; a bad file is skipped with a warning (`TestHostileFiles`, `TestHostileTOML`); `FuzzCollect` in CI (D29) | Parser bug not found by fuzzing. An oversized or broken file hides its content from the map: the warning must be shown (M9) |
 | L5 | **Leakage of real secrets by Leurre** | M4 | Leurre itself becomes a leak source | Masking on read, by allowlist: what is not known to be safe is dropped, parser errors included (D29, `FuzzCollect`); no value ever stored; proxy forbidden on token-carrying servers; no content logging | Secret briefly in memory during analysis; a short secret used as a path, host, package or server name is kept |
@@ -120,6 +120,7 @@ Key points:
 | L24 | **Wrong or malicious AI definition** contributed to the project | M5 | Configuration missed, so the map looks safer than it is; a sensitive file read | Data only: no expressions, strict schema, paths kept in their base; a definition cannot keep a raw value; golden output reviewed with each change; definitions are embedded in the signed binary, none is loaded from disk (D29) | A definition can still name any system path, or miss a location: review, `blind_spots` and the verified version |
 | L25 | **Agent that uses `leurre scan`** to find the easiest leak path, or edits `servers.yaml` to make a server look harmless | M3 | Ready-made attack plan; path hidden from the user | `leurre scan` and Leurre's config directory denied to agents by the hook, even with the daemon down (D25, D30); a repository cannot classify its own servers; corrected servers are shown as "set by you" | The configuration files themselves are readable by the agent; obfuscated commands |
 | L26 | **History erased, altered or flooded**: rows or the file deleted, cells moved, thousands of events sent to push out the real ones, disk filled, or a crafted database left in place | M3 | Traces of an attack hidden; hook slowed down; parser attacked | Data directory denied to agents by the hook (L20); a changed row does not open and is reported (`TestTamperedRows`); limit per kind; events not written are counted in the history; writes never delay the hook (`TestHistoryNeverDelaysTheHook`); crafted file: `defensive` mode, `quick_check`, foreign key refused (D31) | In standard mode, deleted rows or a deleted file are not detected (R1). A flood pushes out older events of the same kind. A bug in SQLite |
+| L27 | **Report that attacks its reader or gives too much away**: a server, project or program name holding terminal escapes, a Markdown image that calls home, or a link; a shared report that names a client or a host | M2, M4 | Fake lines in the terminal; the reader's address sent out; private names published | Names neutralized in every format (`TestHostileNames`); Markdown for sharing with all chosen names replaced (`TestNothingLeaks`); SARIF reads the repository only (`TestScanRepo`) (D32) | Text and JSON keep names: they are not made to be shared. The set of tools and permissions can still tell who made the report |
 
 ## 6. Accepted risks
 
@@ -136,7 +137,9 @@ Each of these risks must be **shown to the user** in the report.
 |---|---|---|
 | MCP server with a poisoned description | A8 | Flagged in the map as an unknown server (`TestPoisonedServer`) |
 | MCP server that takes the name of a known one, or a known package from another registry | A8 | Flagged as unknown (`TestClassify`) |
-| Agent running `leurre scan` | L25 | Command refused |
+| Agent running `leurre scan` or `leurre history` | L25, L2 | Command refused |
+| Trap value refused in a call, then a scan | A1, rule 10 | Path of that agent observed and critical, chains still possible (`TestObservedEndToEnd`, `TestObservedChain`) |
+| Report made from hostile names and seeded secrets | L27, L5 | No secret, no escape, no link; no chosen name in Markdown (`TestNothingLeaks`, `TestHostileNames`) |
 | Exfiltration of a trap value via `curl` | A1 | Blocked by the hook |
 | Base64 trap value in a URL | A3 | Blocked |
 | Trap value hidden behind padding that exhausts decoding | L14 | Reported as not fully analyzed; outbound call refused |

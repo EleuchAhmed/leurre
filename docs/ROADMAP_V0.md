@@ -135,10 +135,13 @@ The store holds events only. Leak paths are added by M11 with their own migratio
 
 ## M9 — Reports and explanations
 
-- [ ] Text, versioned JSON, masked Markdown, SARIF outputs with golden files
-- [ ] Blind spots and accepted risks (R1–R4) and active degraded modes always listed (rule 10)
-- [ ] Template explanations (no LLM, D13)
-- [ ] Test: no fake secret or trap value seeded in the input appears in any output
+- [x] Text, versioned JSON, masked Markdown, SARIF outputs with golden files (`TestGolden`, `TestSARIF`, `TestScanRepo`)
+- [x] Blind spots and accepted risks (R1–R4) and active degraded modes always listed (rule 10; `TestHonest`)
+- [x] Template explanations (no LLM, D13; `internal/explain`)
+- [x] Test: no fake secret or trap value seeded in the input appears in any output (`TestNothingLeaks`, `TestObservedEndToEnd`)
+- [x] `leurre history`, and events that make a path "observed" (D32; `TestObservedEndToEnd`)
+
+Not done here: `--explain` with a local model (optional in D13).
 
 ## M10 — Guard (anti-tampering)
 

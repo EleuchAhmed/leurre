@@ -398,7 +398,7 @@ Any new dependency must be justified in an entry in this file.
   - Slack: `xoxb-` + 12 digits + `-` + 13 digits + `-` + 24 base62 characters;
   - npm: `npm_` + 30 base62 characters + 6-character base62 CRC32 checksum, as GitHub.
   Every value contains a digit or a capital letter (D25); a draw that does not is redrawn from the same stream.
-- **Registry**: per trap, the ID, the kind, the placement and the creation time; **no value**. Until M8 it is a file `$XDG_DATA_HOME/leurre/traps.reg`, `0600`, sealed with XChaCha20-Poly1305 under the registry subkey (random 24-byte nonce, AAD `leurre-registry-v1`), written atomically (temporary file + rename in the same directory). M8 moves it into the store. *(Not done: see D31, open point.)*
+- **Registry**: per trap, the ID, the kind, the placement and the creation time; **no value**. Until M8 it is a file `$XDG_DATA_HOME/leurre/traps.reg`, `0600`, sealed with XChaCha20-Poly1305 under the registry subkey (random 24-byte nonce, AAD `leurre-registry-v1`), written atomically (temporary file + rename in the same directory). M8 moves it into the store. *(Superseded by D31: it stays in `traps.reg`.)*
 - **Placements**: chosen at random per installation from lists of believable directory and file names under `HOME` (A9). A placement is refused if it, or any parent up to `HOME`, is inside a git repository (`.git` found by `Lstat`), if it already exists, or if it is a symlink. M4 only records placements; M5 creates the files (with the user's confirmation, rule 4).
 - **Protection of Leurre's private files**: the hook denies `Read`, `Grep`, `Glob` and other local tools aimed at Leurre's data and config directories, and the shell checks deny any command naming them or querying the keyring entry (`secret-tool`, `keyring`) for `leurre`.
 
@@ -545,7 +545,36 @@ Any new dependency must be justified in an entry in this file.
 - Leak paths are not stored yet: `leurre scan` still stores nothing. Drift (M11) adds their table with its own migration, sealed the same way. Events are not linked to paths yet, so every path is still "possible" (M9).
 - New indirect dependencies, from SQLite: `modernc.org/libc`, `mathutil`, `memory`, `dustin/go-humanize`, `google/uuid`, `mattn/go-isatty`, `ncruces/go-strftime`, `remyoudompheng/bigfft`.
 
-**Open point.** D26 says that M8 moves the trap registry into this database. It stays in `traps.reg` until the user decides. Recommendation: keep the file. It is already sealed and replaced atomically, `leurre traps` changes it while the daemon runs, and a history can be set aside without loss of protection, whereas losing the registry changes every trap value.
+**Trap registry.** Supersedes one line of D26, which moved the registry into this database: it stays in `traps.reg` (accepted by the user, December 26, 2026). It is already sealed and replaced atomically, `leurre traps` changes it while the daemon runs, and a history can be set aside without loss of protection, whereas losing the registry changes every trap value.
+
+---
+
+## D32 — Reports, history and repository scan
+
+**Context.** D14 chose the formats and D13 the template explanations, without saying what each format may show, when an event proves a path, or what a repository scan reports (M9).
+
+**Decision.**
+- **One document** is built from a scan; text, JSON (`schema_version` 1), Markdown and SARIF render it. Each path has a "why" and a "cut" from `text/template` texts. `--explain` with a local model (D13) is not in M9.
+- **Every format states its limits**: blind spots, skipped files, accepted risks R1 to R4 (a test compares them with THREAT_MODEL §6), and what is off now: daemon down, key in a file, trap files off or degraded, history not recorded, Leurre's hook absent from the user or managed settings, no hook for Codex.
+- **Observed**: a refused call that held a trap value, read from the history, proves a path of **that agent alone** through that channel. It does not prove a chain of agents: M7 judged the last step only, which would have marked chains without proof. A trap value in a response, or a trap read, proves no path. The project is not recorded, so the path is marked wherever it exists, and the text says so.
+- **Markdown is the format to share.** Projects, MCP servers, directories, domains and unusual file names are replaced by numbers or fixed texts, also in explanations; path IDs are left out, because they are hashes that a guessed name would confirm. Text and JSON keep the names, since they stay on the machine; they never hold a value.
+- **Names are hostile** in every format: control and direction characters are neutralized, Markdown and SARIF links are escaped.
+- **SARIF** needs `--repo DIR` and reports only what the files of the repository bring: hooks switched off, unknown MCP servers, values that may be secrets, hooks, broad permissions, unread files. No leak path: it depends on each user's machine. Nothing of the user is read (home, corrections, history). Locations have no line number (line 1).
+- **`leurre history`** opens the store read-only beside the daemon, and creates nothing. The hook denies it to agents, like `leurre scan`.
+
+**Reasons.** A report that is shared must not need a second look for names. A status that is upgraded without proof would make "critical" meaningless (rule 10).
+
+**Rejected alternatives.**
+- Asking the daemon for the history over the socket: any process of the user could then read it without the key.
+- Hashing the names in the shared report: a hash of a short name can be guessed.
+- Leak paths in SARIF: the default settings of an agent would raise the same alert in every repository.
+
+**Consequences.**
+- "Observed" relies on the history: once events expire, or if it is deleted, the path is "possible" again.
+- A user who tests the hook with a trap value makes the path observed.
+- The numbers of a shared report are given per report: two reports cannot be compared by them.
+- The hook check reads the settings files; whether the hook really runs is M10.
+- The programs of permission rules, and the subcommand of a few of them (`gh`, `npm`), are shown in the shared report.
 
 ---
 
@@ -585,7 +614,6 @@ Any new dependency must be justified in an entry in this file.
 
 ## Still open
 
-- [ ] Trap registry: keep `traps.reg` or move it into the store as D26 planned (D31, recommendation: keep it).
 - [ ] Codex: check the definition against a real installation (files written by `codex mcp add`, `.codex/` in a trusted project).
 - [ ] Claude Code: does `disableAllHooks` in a project or user settings file also switch off **managed** hooks (hardened mode, D7, L19)? The settings reference says "Only managed settings can disable managed hooks" (read on December 24, 2026). Test with a real session before M12.
 - [ ] Verify with a real test that a temporary `HOME` + `CLAUDE_CONFIG_DIR` fully isolate a drill (no real file loaded).
