@@ -125,10 +125,13 @@ Acceptance: §7 "MCP server with a poisoned description" (A8) flagged (`TestPois
 
 ## M8 — Encrypted store
 
-- [ ] SQLite (`modernc.org/sqlite`, WAL), `0700`/`0600` modes, embedded numbered migrations
-- [ ] XChaCha20-Poly1305 field encryption with random nonces and AAD bound to table/column/row; key in the keyring
-- [ ] Bounded retention, enforced by the daemon
-- [ ] Test: no plaintext of a sensitive field in the raw database bytes
+- [x] SQLite (`modernc.org/sqlite`, WAL), `0700`/`0600` modes, embedded numbered migrations (`TestFileModes`, `TestMigrations`)
+- [x] XChaCha20-Poly1305 field encryption with random nonces and AAD bound to table/column/row; key derived from the master key (D26, D31; `TestNonces`, `TestTamperedRows`)
+- [x] Bounded retention, enforced by the daemon: age and number per kind (`TestPurge`, `TestRecorder`)
+- [x] Test: no plaintext of a sensitive field in the raw database bytes (`TestNoPlaintext`, `TestDaemonHistory`)
+- [x] The daemon records refused calls, flagged responses and trap reads without delaying the hook (`TestHistoryNeverDelaysTheHook`)
+
+The store holds events only. Leak paths are added by M11 with their own migration; linking events to paths ("observed") is M9.
 
 ## M9 — Reports and explanations
 

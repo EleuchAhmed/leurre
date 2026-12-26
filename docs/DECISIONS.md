@@ -398,7 +398,7 @@ Any new dependency must be justified in an entry in this file.
   - Slack: `xoxb-` + 12 digits + `-` + 13 digits + `-` + 24 base62 characters;
   - npm: `npm_` + 30 base62 characters + 6-character base62 CRC32 checksum, as GitHub.
   Every value contains a digit or a capital letter (D25); a draw that does not is redrawn from the same stream.
-- **Registry**: per trap, the ID, the kind, the placement and the creation time; **no value**. Until M8 it is a file `$XDG_DATA_HOME/leurre/traps.reg`, `0600`, sealed with XChaCha20-Poly1305 under the registry subkey (random 24-byte nonce, AAD `leurre-registry-v1`), written atomically (temporary file + rename in the same directory). M8 moves it into the store.
+- **Registry**: per trap, the ID, the kind, the placement and the creation time; **no value**. Until M8 it is a file `$XDG_DATA_HOME/leurre/traps.reg`, `0600`, sealed with XChaCha20-Poly1305 under the registry subkey (random 24-byte nonce, AAD `leurre-registry-v1`), written atomically (temporary file + rename in the same directory). M8 moves it into the store. *(Not done: see D31, open point.)*
 - **Placements**: chosen at random per installation from lists of believable directory and file names under `HOME` (A9). A placement is refused if it, or any parent up to `HOME`, is inside a git repository (`.git` found by `Lstat`), if it already exists, or if it is a symlink. M4 only records placements; M5 creates the files (with the user's confirmation, rule 4).
 - **Protection of Leurre's private files**: the hook denies `Read`, `Grep`, `Glob` and other local tools aimed at Leurre's data and config directories, and the shell checks deny any command naming them or querying the keyring entry (`secret-tool`, `keyring`) for `leurre`.
 
@@ -516,6 +516,39 @@ Any new dependency must be justified in an entry in this file.
 
 ---
 
+## D31 — Encrypted event store
+
+**Context.** D8 chose SQLite and field encryption, without a schema, a retention, what to do with an unreadable database, or how to write without delaying the hook (M8).
+
+**Decision.**
+- **File**: `store.db` in Leurre's data directory, created `0600` before SQLite opens it (its `-wal` and `-shm` take the same mode). A symlink, another owner or another mode is refused. Opened with WAL, `secure_delete`, `defensive`, `trusted_schema` off, and checked at each start (`quick_check`).
+- **Key**: the subkey `leurre/v1/store` of the master key (D26), not a second key in the keyring.
+- **Events**: one table. Row ID, time and kind are in plaintext, because retention and filtering need them; everything else (agent, tool, trap IDs, field paths, reader) is one JSON cell, sealed as `version || nonce || ciphertext`. The associated data holds the table, column, row ID, time and kind, so a cell that is moved or a row that is re-dated does not open. Row IDs are never reused.
+- **Recorded**: refused tool calls, flagged responses, trap reads. Never the content of a call or a response, nor the **arguments** of the program that read a trap: they can hold a real secret (rule 1).
+- **Writing** goes through a bounded queue in the daemon: the hook's answer never waits for the disk (D4). What cannot be written is counted, and the count becomes an event `not_recorded` (rule 10).
+- **Retention**: 90 days (`leurre daemon --retention-days`), and 5000 events of each kind. The limit is per kind, so that a flood of one kind does not push out the others. Applied at start, every hour and every 2000 events.
+- **Unreadable database** (damaged, or the master key changed): renamed to `unreadable-store.db`, replacing the one set aside before, and a new one started, with a warning in the log. A database from a newer version is left alone and not used.
+- **A failure never stops the daemon**: detection goes on, and `leurre status` shows `history: FAILED`.
+- **Migrations**: embedded files `0001_…sql`, one transaction each with `user_version`.
+
+**Reasons.** The history says which trap was hit, where and by whom: it helps an attacker (L2, A9). Losing it is better than losing protection.
+
+**Rejected alternatives.**
+- Encrypting the whole file (SQLCipher needs cgo, D8).
+- Writing before answering the hook: a slow disk would exceed the 200 ms budget and block tools.
+- Deleting an unreadable database: the user may get the key back.
+- `modernc.org/sqlite` ≥ 1.60: requires Go 1.26, while the project supports 1.25. Pinned to 1.59.0 until that changes.
+
+**Consequences.**
+- Number, time and kind of events can be read without the key.
+- A process of the same user can still delete the file or rows: missing rows are not detected (R1, guard in M10).
+- Leak paths are not stored yet: `leurre scan` still stores nothing. Drift (M11) adds their table with its own migration, sealed the same way. Events are not linked to paths yet, so every path is still "possible" (M9).
+- New indirect dependencies, from SQLite: `modernc.org/libc`, `mathutil`, `memory`, `dustin/go-humanize`, `google/uuid`, `mattn/go-isatty`, `ncruces/go-strftime`, `remyoudompheng/bigfft`.
+
+**Open point.** D26 says that M8 moves the trap registry into this database. It stays in `traps.reg` until the user decides. Recommendation: keep the file. It is already sealed and replaced atomically, `leurre traps` changes it while the daemon runs, and a history can be set aside without loss of protection, whereas losing the registry changes every trap value.
+
+---
+
 ## Verifications performed (December 18, 2026; Claude Code hooks: December 21, 2026)
 
 | Point | Result | Effect |
@@ -545,12 +578,14 @@ Any new dependency must be justified in an entry in this file.
 | Claude Code's process name | ✅ **Real test** (2.1.355, native install, Dec 23, 2026): name `claude`, but executable `~/.local/share/claude/versions/2.1.355`, so its base name is the version; executables of root's processes are not readable | Agents are recognized by path and name (D28) |
 | Claude Code MCP storage | ✅ **Real test** (2.1.358, throwaway `HOME`, Dec 24, 2026): `claude mcp add` writes user and local scope to `~/.claude.json` (local under `projects.<path>.mcpServers`) and project scope to `.mcp.json`. With `CLAUDE_CONFIG_DIR` set, the state file is `$CLAUDE_CONFIG_DIR/.claude.json` | `base_when_env` in the definition (D29) |
 | Claude Code settings, permissions, sandbox and managed files | ✅ Documented (code.claude.com/docs, Dec 24, 2026) | `definitions/claude-code.yaml` |
+| `modernc.org/sqlite` 1.59.0 | ✅ **Real test** (Dec 26, 2026): database, WAL and shared memory work in a user unit with the hardening of `leurre.service` (`MemoryDenyWriteExecute` included); linking it does not change the start time of the binary (about 4 ms, median of 40) | D31 |
 | Codex `config.toml`, `hooks.json`, `requirements.toml`, profiles, permission profiles | ✅ Documented (learn.chatgpt.com/docs) and in `config.schema.json` (0.180.0, Dec 24, 2026); not tested on a real installation | `definitions/codex.yaml` |
 
-**Not re-verified (widely documented, stable tools):** GoReleaser, cosign, SLSA, `modernc.org/sqlite`, `go-keyring`, `hujson`, FUSE `allow_other` option.
+**Not re-verified (widely documented, stable tools):** GoReleaser, cosign, SLSA, `go-keyring`, `hujson`, FUSE `allow_other` option.
 
 ## Still open
 
+- [ ] Trap registry: keep `traps.reg` or move it into the store as D26 planned (D31, recommendation: keep it).
 - [ ] Codex: check the definition against a real installation (files written by `codex mcp add`, `.codex/` in a trusted project).
 - [ ] Claude Code: does `disableAllHooks` in a project or user settings file also switch off **managed** hooks (hardened mode, D7, L19)? The settings reference says "Only managed settings can disable managed hooks" (read on December 24, 2026). Test with a real session before M12.
 - [ ] Verify with a real test that a temporary `HOME` + `CLAUDE_CONFIG_DIR` fully isolate a drill (no real file loaded).
