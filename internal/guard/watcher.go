@@ -22,6 +22,7 @@ const (
 type watcher struct {
 	f       *os.File
 	fd      int
+	known   map[int]bool // watch descriptors
 	changed chan struct{}
 	done    chan struct{}
 }
@@ -31,7 +32,7 @@ func newWatcher() (*watcher, error) {
 	if err != nil {
 		return nil, fmt.Errorf("inotify: %w", err)
 	}
-	w := &watcher{f: os.NewFile(uintptr(fd), "inotify"), fd: fd, changed: make(chan struct{}, 1), done: make(chan struct{})} //nolint:gosec // a valid file descriptor
+	w := &watcher{f: os.NewFile(uintptr(fd), "inotify"), fd: fd, known: map[int]bool{}, changed: make(chan struct{}, 1), done: make(chan struct{})} //nolint:gosec // a valid file descriptor
 	go func() {
 		defer close(w.done)
 		buf := make([]byte, 64<<10)
@@ -73,11 +74,19 @@ func relevant(b []byte) bool {
 }
 
 // sync adds the directories. Adding one twice changes nothing, and one that
-// was deleted and made again gets a new watch.
-func (w *watcher) sync(dirs []string) {
+// was deleted and made again gets a new watch. added: at least one is new.
+func (w *watcher) sync(dirs []string) (added bool) {
 	for _, d := range dirs[:min(len(dirs), maxWatched)] {
-		_, _ = unix.InotifyAddWatch(w.fd, d, dirMask) // the check every minute covers a failure
+		wd, err := unix.InotifyAddWatch(w.fd, d, dirMask)
+		if err != nil {
+			continue // the check every minute covers it
+		}
+		if !w.known[wd] { // numbers are never reused
+			w.known[wd] = true
+			added = true
+		}
 	}
+	return added
 }
 
 func (w *watcher) close() {

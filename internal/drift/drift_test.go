@@ -167,6 +167,35 @@ func TestPaths(t *testing.T) {
 	}
 }
 
+// stopping cancels the daemon's context at the moment of the save.
+type stopping struct {
+	guard.Memory
+	cancel context.CancelFunc
+}
+
+func (s *stopping) SaveState(ctx context.Context, name string, v []byte) error {
+	s.cancel()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return s.Memory.SaveState(ctx, name, v)
+}
+
+// TestSaveWhileStopping: a stop does not lose the snapshot.
+func TestSaveWhileStopping(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	st := &stopping{cancel: cancel}
+	w := &Watcher{
+		Look:   func(context.Context) (Snapshot, error) { return take(base(), "1.0"), nil },
+		States: st, Logger: slog.New(slog.DiscardHandler), Report: func(store.Event) {},
+	}
+	w.Run(ctx)
+	if b, err := st.LoadState(t.Context(), stateName); err != nil || b == nil {
+		t.Errorf("the snapshot was lost: %v", err)
+	}
+}
+
 // TestWatcher: nothing at the first look, each change once, also across a
 // restart, and a new start after an update of Leurre.
 func TestWatcher(t *testing.T) {

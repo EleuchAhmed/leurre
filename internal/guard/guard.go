@@ -41,6 +41,8 @@ const (
 	// history, if it stopped normally.
 	gapAfter = 2 * time.Minute
 
+	saveLimit = 2 * time.Second
+
 	maxSettings = 1 << 20
 	maxListed   = 1000
 )
@@ -143,8 +145,10 @@ func (g *Guard) Run(ctx context.Context) {
 	defer tick.Stop()
 	for {
 		dirs := g.check(ctx)
-		if w != nil {
-			w.sync(dirs)
+		// A change made after the check and before the watch gives no event:
+		// look again once the new watches are in place.
+		if w != nil && w.sync(dirs) {
+			g.check(ctx)
 		}
 		g.save(ctx, seenName, lastSeen{At: time.Now().UTC()})
 		// What changes during the pause is still queued after it.
@@ -208,7 +212,11 @@ func (g *Guard) load(ctx context.Context, name string, to any) bool {
 func (g *Guard) save(ctx context.Context, name string, v any) {
 	b, err := json.Marshal(v)
 	if err == nil {
-		err = g.cfg.States.SaveState(ctx, name, b)
+		// Also when the daemon is stopping: what was reported must be known
+		// at the next start.
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveLimit)
+		err = g.cfg.States.SaveState(sctx, name, b)
+		cancel()
 	}
 	g.health(ctx, err)
 }
@@ -289,9 +297,7 @@ func (g *Guard) check(ctx context.Context) []string {
 	}
 	base.Traps = fingerprint
 
-	if ctx.Err() == nil {
-		g.save(ctx, BaselineName, base)
-	}
+	g.save(ctx, BaselineName, base)
 	g.mu.Lock()
 	g.status.Hooks = hookState(base, now.active)
 	g.status.DisabledIn = len(now.disabled)

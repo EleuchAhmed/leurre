@@ -246,6 +246,31 @@ func TestGap(t *testing.T) {
 	}
 }
 
+// TestNewWatch: sync says when a directory was not watched before, so that
+// Run looks again at what changed in between.
+func TestNewWatch(t *testing.T) {
+	t.Parallel()
+	w, err := newWatcher()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.close()
+	a, b := t.TempDir(), filepath.Join(t.TempDir(), "b")
+	for i, want := range []bool{true, false} {
+		if got := w.sync([]string{a, b}); got != want {
+			t.Errorf("sync %d: %v", i, got)
+		}
+	}
+	for range 2 { // created, then deleted and created again
+		if err := errors.Join(os.RemoveAll(b), os.Mkdir(b, 0o700)); err != nil {
+			t.Fatal(err)
+		}
+		if !w.sync([]string{a, b}) {
+			t.Error("a new directory was not noticed")
+		}
+	}
+}
+
 // TestRunImmediate: the alert comes from the file change, long before the
 // periodic check, and the end is recorded as normal.
 func TestRunImmediate(t *testing.T) {

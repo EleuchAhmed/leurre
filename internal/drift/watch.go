@@ -16,7 +16,8 @@ const (
 	lookEvery = time.Minute
 	// settle is how long to wait before believing a change: files are
 	// written in several steps.
-	settle = 500 * time.Millisecond
+	settle    = 500 * time.Millisecond
+	saveLimit = 2 * time.Second
 )
 
 // Watcher compares the machine with the last snapshot every minute.
@@ -107,7 +108,7 @@ func (w *Watcher) compare(ctx context.Context) error {
 	first := w.last == nil
 	changed := first || digest(*w.last) != digest(now)
 	w.last = &now
-	w.at.Store(time.Now().UnixNano())
+	defer func() { w.at.Store(time.Now().UnixNano()) }()
 	if now.Truncated {
 		w.Logger.WarnContext(ctx, "drift: too many facts, some are not compared")
 	}
@@ -118,5 +119,9 @@ func (w *Watcher) compare(ctx context.Context) error {
 	if err != nil {
 		return err //nolint:wrapcheck // plain data
 	}
+	// A stop must not cut this: the changes were reported, and those made
+	// while the daemon is stopped are compared with this snapshot.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), saveLimit)
+	defer cancel()
 	return w.States.SaveState(ctx, stateName, b) //nolint:wrapcheck // already described
 }
