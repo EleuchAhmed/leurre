@@ -145,12 +145,12 @@ Not done here: `--explain` with a local model (optional in D13).
 
 ## M10 — Guard (anti-tampering)
 
-- [ ] Heartbeat and notification when the daemon stops answering (D-Bus notification; D15)
-- [ ] SHA-256 fingerprints of hook entries, trap files and Leurre config; inotify on agent settings for immediate alerts (L12)
-- [ ] Check that Leurre's hook is actually active (managed settings may override; D7)
-- [ ] Alert on any Claude Code project or local settings file that sets `disableAllHooks` (it switches off the user-level hook, verified; L19), in watched projects and in scanned repositories
+- [x] Heartbeat and notification when the daemon stops answering (D-Bus notification; D15, D33; `TestHeartbeat`, `TestDesktop`)
+- [x] SHA-256 fingerprints of hook entries and Leurre config; inotify on agent settings for immediate alerts (L12; `TestHookLost`, `TestRunImmediate`, `TestChangedWhileStopped`). Trap files: their content is fixed by the key (D27), loss or change is reported by M5 and now raises an alert
+- [x] Check that Leurre's hook is actually active (managed settings may override; D7; `TestHookLost`, last call in `leurre status`)
+- [x] Alert on any Claude Code project or local settings file that sets `disableAllHooks` (it switches off the user-level hook, verified; L19), in watched projects (`TestProjectDisablesHooks`) and in scanned repositories (`TestScanRepo`)
 
-Acceptance: §7 "Hook removed from the settings file" (L1) raises an alert.
+Acceptance: §7 "Hook removed from the settings file" (L1) raises an alert (`TestHookRemovedEndToEnd`).
 
 ## M11 — Drift
 
