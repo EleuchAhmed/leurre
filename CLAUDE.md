@@ -131,4 +131,4 @@ Plugins (from `claude-plugins-official`): `gopls-lsp` for code intelligence, `se
 
 ## Allowed dependencies (v0)
 
-`github.com/hanwen/go-fuse/v2`, `modernc.org/sqlite`, `golang.org/x/crypto`, `golang.org/x/sys`, `github.com/zalando/go-keyring`, `github.com/tailscale/hujson`, `github.com/pelletier/go-toml/v2`, `go.yaml.in/yaml/v4`, `github.com/spf13/cobra`.
+`github.com/hanwen/go-fuse/v2`, `modernc.org/sqlite`, `golang.org/x/crypto`, `golang.org/x/sys`, `github.com/zalando/go-keyring`, `github.com/tailscale/hujson`, `github.com/pelletier/go-toml/v2`, `go.yaml.in/yaml/v4`, `github.com/spf13/cobra`, `github.com/godbus/dbus/v5`.

@@ -8,7 +8,15 @@ Events since 2026-12-25
   2026-12-26 10:04:00  DETECTED  external image in a response
   2026-12-26 10:05:00  NOTE      response not fully checked
   2026-12-26 10:06:00  INFO      trap file opened · trap t-bbbbbbbbbb · by cat�[2J� (pid 7) · run by codex · parents partly unknown
-  2026-12-26 10:07:00  MISSING   events not recorded · 12 event(s) · shortened
+  2026-12-26 10:07:00  TAMPERING Leurre's hook removed or changed
+  2026-12-26 10:08:00  INFO      Leurre's hook is back
+  2026-12-26 10:09:00  WARNING   project that switches hooks off
+  2026-12-26 10:10:00  WARNING   Leurre's configuration changed
+  2026-12-26 10:11:00  TAMPERING trap files stopped working
+  2026-12-26 10:12:00  TAMPERING trap registry lost, new values made
+  2026-12-26 10:13:00  TAMPERING history lost, new one started
+  2026-12-26 10:14:00  MISSING   Leurre was not running
+  2026-12-26 10:15:00  MISSING   events not recorded · 12 event(s) · shortened
 
 WHAT IT MEANS
   An agent put a trap value in a tool call. Leurre refused the call. Nothing real was in it, but a real secret could have taken the same way.
@@ -18,6 +26,14 @@ WHAT IT MEANS
   A response contained an image from another host. Its address can carry data out. Most are harmless.
   A response was too long to check completely.
   A program opened a trap file. This is information, not an alert: indexers and backups do it too. The program's name can be forged.
+  Leurre's hook was removed, changed or overridden in Claude Code's settings: calls may no longer be checked. If you did it, run `leurre guard accept`.
+  Leurre's hook is back in Claude Code's settings, as it was.
+  A project's settings switch off every hook: Leurre does not see the sessions opened in that project. Remove disableAllHooks from the file.
+  Leurre's own configuration or service files changed. If it was not you, check them.
+  The trap files stopped working or could not start: unmounted, changed or deleted (`leurre traps disable` does it too). Restart the daemon to restore them.
+  The trap registry was missing or unreadable, so new trap values were made. Values read before are no longer recognized.
+  The history was missing or unreadable, so a new one was started. Earlier events are lost.
+  Leurre was not running for a time: a restart of the computer, a crash, or something stopped it. Nothing was checked meanwhile.
   Events were detected but not recorded: the history has a hole.
 
 LIMITS

@@ -219,6 +219,7 @@ Rules:
 | YAML | `go.yaml.in/yaml/v4` |
 | CLI | `github.com/spf13/cobra` |
 | System | `golang.org/x/sys` |
+| Desktop notifications (D15, D33) | `github.com/godbus/dbus/v5` |
 
 Any new dependency must be justified in an entry in this file.
 
@@ -575,6 +576,39 @@ Any new dependency must be justified in an entry in this file.
 - The numbers of a shared report are given per report: two reports cannot be compared by them.
 - The hook check reads the settings files; whether the hook really runs is M10.
 - The programs of permission rules, and the subcommand of a few of them (`gh`, `npm`), are shown in the shared report.
+
+---
+
+## D33 — Guard: watching Leurre itself
+
+**Context.** Block 6, L1, L12, L19 and L21 ask for alerts when Leurre is stopped, its hook removed or its files changed. D15 chose D-Bus for notifications without adding the library to the allowed list.
+
+**Decision.**
+- **Dependency**: `github.com/godbus/dbus/v5`, approved by the user on December 26, 2026. It was already linked through `go-keyring`. Leurre dials the bus itself and accepts only `unix:path` and `unix:abstract` addresses: the library also knows TCP, `autolaunch` and `unixexec` (rule 5).
+- **What is expected** (the baseline) is learned: the first Leurre hooks seen are expected from then on. It is kept encrypted in the store, so a change made while the daemon is stopped is seen at the next start. It holds fingerprints (SHA-256), never content.
+- **Hooks**: the guard computes which Leurre entries Claude Code runs, from the managed and user files, with `disableAllHooks` and `allowManagedHooksOnly`. An entry missing or changed for 300 ms is an alert, once, until it is back or the user runs `leurre guard accept` (asks for "yes"; denied to agents).
+- **Projects**: a `disableAllHooks` in a project or local file is reported once per file. Projects are those Claude Code knows, plus the directory search repeated every hour.
+- **Leurre's own files**: `servers.yaml`, the systemd user units and their drop-ins.
+- **Traps**: files as in D27 and D28; a registry with other IDs than before is an alert (L21); so is a history missing next to an existing registry (L26).
+- **When**: inotify on the directories, at most one check every 2 s, plus one every minute for what inotify cannot see.
+- **Really active**: files cannot prove that the hook runs (settings sent by a console are not in them), so `leurre status` shows the time of the last call, or that there was none.
+- **Heartbeat**: a separate process, `leurre watch` (`leurre-watch.service`), asks for the status every 5 s and alerts after 3 failures: systemd restarts a crash sooner than that. Periods without a daemon are also written in the history at the next start.
+- **Notifications** have fixed texts without names, one per kind and minute. Without a notification service (WSL, server), status and scan say so, and the history has everything.
+
+**Reasons.** Something that is killed cannot report it. Learning the baseline avoids a list of "right" hook entries that each installation would break.
+
+**Rejected alternatives.**
+- Putting the hook back automatically: a write in the user's settings without confirmation (rule 4).
+- Running `notify-send` or `busctl`: an external program, not always installed.
+- The daemon watching itself only: `systemctl stop` would be silent.
+
+**Consequences.**
+- If the hook was already removed before the first start, the guard only says "off".
+- An agent that stops both units, or deletes the whole data directory, leaves no alert (R1). It can also run `leurre guard accept` through a command that the hook does not recognize.
+- Changing the hook deliberately, or moving it to the managed settings, raises one alert to accept.
+- A normal shutdown of more than 2 minutes appears in the history as "not running", without a notification.
+- The Leurre binary itself is not fingerprinted: each update would raise an alert.
+- Only Claude Code's hook is watched; Codex has none yet.
 
 ---
 

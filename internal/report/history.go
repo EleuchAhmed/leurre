@@ -62,6 +62,14 @@ var kindText = map[store.Kind]string{
 	store.KindImageInResponse:    "DETECTED  external image in a response",
 	store.KindIncompleteResponse: "NOTE      response not fully checked",
 	store.KindTrapRead:           "INFO      trap file opened",
+	store.KindHooksLost:          "TAMPERING Leurre's hook removed or changed",
+	store.KindHooksRestored:      "INFO      Leurre's hook is back",
+	store.KindHooksDisabled:      "WARNING   project that switches hooks off",
+	store.KindConfigChanged:      "WARNING   Leurre's configuration changed",
+	store.KindTrapsLost:          "TAMPERING trap files stopped working",
+	store.KindTrapsRenewed:       "TAMPERING trap registry lost, new values made",
+	store.KindHistoryLost:        "TAMPERING history lost, new one started",
+	store.KindNotRunning:         "MISSING   Leurre was not running",
 	store.KindNotRecorded:        "MISSING   events not recorded",
 }
 
@@ -88,7 +96,7 @@ func HistoryText(w io.Writer, h History) error {
 		if text == "" {
 			text = "UNKNOWN   " + string(e.Kind)
 		}
-		line("  %s  %s%s", e.At.In(zone).Format("2006-01-02 15:04:05"), text, eventDetails(e.Details))
+		line("  %s  %s%s", e.At.In(zone).Format("2006-01-02 15:04:05"), text, eventDetails(e.Details, zone))
 		if !seen[e.Kind] {
 			seen[e.Kind] = true
 			kinds = append(kinds, e.Kind)
@@ -113,7 +121,7 @@ func HistoryText(w io.Writer, h History) error {
 	return write(w, b.String())
 }
 
-func eventDetails(d store.Details) string {
+func eventDetails(d store.Details, zone *time.Location) string {
 	var out []string
 	add := func(name, v string) {
 		if v != "" {
@@ -134,6 +142,13 @@ func eventDetails(d store.Details) string {
 		if r.Partial {
 			out = append(out, "parents partly unknown")
 		}
+	}
+	add("file", d.File)
+	if !d.Since.IsZero() {
+		out = append(out, "last seen "+d.Since.In(zone).Format("2006-01-02 15:04:05"))
+	}
+	if d.Abrupt {
+		out = append(out, "ended without warning")
 	}
 	if d.Count > 0 {
 		out = append(out, fmt.Sprintf("%d event(s)", d.Count))

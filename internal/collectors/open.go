@@ -32,6 +32,30 @@ var (
 	errTooManyDirs = errors.New("too many files in the directory")
 )
 
+// Access reads single files with the protections of the collectors, for the
+// daemon's guard: traps and FUSE mounts are never touched (rule 7), only
+// regular files are opened, sizes are bounded.
+type Access struct{ g guard }
+
+// Access returns the access rules of this machine.
+func (e Env) Access() Access { return Access{e.guard()} }
+
+// ReadFile returns the content of a file; fs.ErrNotExist when it is missing.
+func (a Access) ReadFile(ctx context.Context, path string, limit int64) ([]byte, error) {
+	return a.g.readFile(ctx, "/", path, limit)
+}
+
+// List returns the sorted names of a directory that end with suffix.
+func (a Access) List(ctx context.Context, dir, suffix string) ([]string, error) {
+	return a.g.list(ctx, "/", dir, suffix)
+}
+
+// Resolve follows the links of a path without touching a trap.
+func (a Access) Resolve(ctx context.Context, path string) (string, error) {
+	real, _, err := a.g.resolve(ctx, "/", path)
+	return real, err
+}
+
 // guard says which paths must not be touched, not even by lstat (rule 7).
 // It is lexical.
 type guard struct {

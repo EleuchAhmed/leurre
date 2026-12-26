@@ -1,0 +1,25 @@
+# Leurre heartbeat (systemd --user unit, D33). It asks the daemon for its
+# status and shows a desktop notification when it stops answering: a killed
+# daemon cannot say so itself. Installed with leurre.service.
+
+[Unit]
+Description=Leurre heartbeat: alerts when the daemon stops answering
+Documentation=https://github.com/EleuchAhmed/leurre
+After=leurre.service
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/leurre watch
+Restart=always
+RestartSec=1
+UMask=0077
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=default.target

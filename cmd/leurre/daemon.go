@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/EleuchAhmed/leurre/internal/guard"
 	"github.com/EleuchAhmed/leurre/internal/intercept"
 	"github.com/EleuchAhmed/leurre/internal/ipc"
 	"github.com/EleuchAhmed/leurre/internal/keys"
@@ -92,6 +93,7 @@ type loadedTraps struct {
 
 	storeKey []byte // nil when a test injected the traps: no history
 	dataDir  string
+	created  bool // the trap registry is new
 }
 
 // loadTraps returns the fingerprint key source, the trap values, the key
@@ -139,6 +141,7 @@ func loadTraps(ctx context.Context, cfg daemonConfig, logger *slog.Logger) (load
 
 		storeKey: storeKey,
 		dataDir:  dataDir,
+		created:  setup.Created,
 
 		files: &trapfs.Config{
 			Home: filepath.Clean(home), Socket: mount.Socket, Key: setup.ValueKey, Registry: setup.Registry, Logger: logger,
@@ -152,7 +155,7 @@ func loadTraps(ctx context.Context, cfg daemonConfig, logger *slog.Logger) (load
 func protectedPaths(getenv func(string) string, paths ipc.Paths) (out, skipped []string) {
 	out = []string{paths.Dir}
 	if home := getenv("HOME"); filepath.IsAbs(home) {
-		for _, p := range []string{".config/leurre", ".local/share/leurre", ".local/state/leurre", ".config/systemd/user/leurre.service", ".config/systemd/user/leurre-mount.service"} {
+		for _, p := range []string{".config/leurre", ".local/share/leurre", ".local/state/leurre", ".config/systemd/user/leurre.service", ".config/systemd/user/leurre-mount.service", ".config/systemd/user/leurre-watch.service"} {
 			out = append(out, filepath.Join(home, p))
 		}
 	} else {
@@ -223,13 +226,32 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 		logger.WarnContext(ctx, "daemon: anti-tampering does not cover "+what)
 	}
 	// Stopped after the traps and the server, which feed it.
-	hist := startHistory(ctx, loaded, cfg.retention, logger)
+	notifier := guard.NewNotifier(getenv, logger)
+	hist := startHistory(ctx, loaded, cfg.retention, notifier.Alert, logger)
 	defer hist.stop()
 	if loaded.files != nil {
-		loaded.files.Record, loaded.files.Missed = hist.trapRead, hist.missed
+		loaded.files.Record, loaded.files.Missed, loaded.files.Lost = hist.trapRead, hist.missed, hist.trapsLost
 	}
 	trapState, stopTraps := startTrapFiles(ctx, loaded.files)
 	defer stopTraps()
+	checker := &timedChecker{Checker: &intercept.Analyzer{
+		Traps:  set,
+		Tamper: intercept.TamperConfig{DaemonPID: os.Getpid(), Home: getenv("HOME"), RuntimeDir: paths.Dir, Protected: protected},
+		Logger: logger,
+		Record: hist.finding,
+	}}
+	watch, err := newGuard(getenv, loaded, hist, logger)
+	if err != nil {
+		logger.ErrorContext(ctx, "daemon: changes to Leurre's hook are not watched", "err", err)
+	}
+	guardState := func() *ipc.GuardStatus {
+		if watch == nil {
+			return nil
+		}
+		s := watch.Status()
+		s.LastHook, s.Notify = checker.lastCall(), notifier.Available()
+		return &s
+	}
 	srv := &ipc.Server{
 		Handler: &ipc.BaseHandler{
 			Version:    version,
@@ -240,12 +262,8 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 			Traps:      trapCount,
 			TrapFiles:  trapState,
 			History:    hist.state,
-			Checker: &intercept.Analyzer{
-				Traps:  set,
-				Tamper: intercept.TamperConfig{DaemonPID: os.Getpid(), Home: getenv("HOME"), RuntimeDir: paths.Dir, Protected: protected},
-				Logger: logger,
-				Record: hist.finding,
-			},
+			Guard:      guardState,
+			Checker:    checker,
 		},
 		Policy: policy,
 		Logger: logger,
@@ -256,6 +274,14 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 	defer func() { cancel(); wg.Wait() }()
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(serveCtx, l) }()
+
+	wg.Go(func() {
+		notifier.Probe(serveCtx, getenv)
+		notifier.Run(serveCtx)
+	})
+	if watch != nil {
+		wg.Go(func() { watch.Run(serveCtx) })
+	}
 
 	switch iv, ok, err := ipc.WatchdogInterval(getenv); {
 	case err != nil:
@@ -363,9 +389,9 @@ func runStatus(ctx context.Context, getenv func(string) string, out io.Writer) e
 	// DecodeResponse has already restricted these fields to plain text.
 	s := resp.Status
 	_, err = fmt.Fprintf(out,
-		"daemon:   running\nversion:  %s\nprotocol: %d\npid:      %d\nstarted:  %s\nuptime:   %s\npeers:    %s\nsocket:   %s\ntraps:    %d\nfiles:    %s\nhistory:  %s\nkey:      %s\n",
+		"daemon:   running\nversion:  %s\nprotocol: %d\npid:      %d\nstarted:  %s\nuptime:   %s\npeers:    %s\nsocket:   %s\ntraps:    %d\nfiles:    %s\nhistory:  %s\nhook:     %s\nalerts:   %s\nkey:      %s\n",
 		s.Version, s.Protocol, s.PID, s.StartedAt.Format(time.RFC3339),
-		time.Duration(s.UptimeSeconds)*time.Second, s.PeerMode, paths.Socket, s.Traps, trapFilesText(s.TrapFiles), historyText(s.History), keyStorageText(s.KeyStorage))
+		time.Duration(s.UptimeSeconds)*time.Second, s.PeerMode, paths.Socket, s.Traps, trapFilesText(s.TrapFiles), historyText(s.History), hooksText(s.Guard, time.Now()), alertsText(s.Guard), keyStorageText(s.KeyStorage))
 	if err != nil {
 		return fmt.Errorf("status: %w", err)
 	}

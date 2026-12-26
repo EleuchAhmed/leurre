@@ -37,6 +37,9 @@ type Config struct {
 	// is waiting.
 	Record func(Event)
 	Missed func(int)
+	// Lost, if set, is called once when the trap files stop working. It must
+	// not block.
+	Lost func()
 }
 
 // Service serves the trap files until Stop.
@@ -174,6 +177,9 @@ func (s *Service) lost(what string) {
 	}
 	s.state = ipc.TrapFilesLost
 	s.cfg.Logger.Warn("traps: trap files no longer work, possible tampering; restart the daemon to restore them", "reason", what)
+	if s.cfg.Lost != nil {
+		s.cfg.Lost()
+	}
 }
 
 // report logs one read: trap ID, kind and reader, no path and no content.

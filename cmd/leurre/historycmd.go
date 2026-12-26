@@ -150,6 +150,15 @@ func daemonState(ctx context.Context, getenv func(string) string) []string {
 	if resp.Status.History != ipc.HistoryOn {
 		out = append(out, "Events are detected but not recorded: see the daemon's log.")
 	}
+	switch g := resp.Status.Guard; {
+	case g == nil:
+		out = append(out, "Changes to Leurre's own hook are not watched: see the daemon's log.")
+	case g.Hooks == ipc.HooksLost:
+		out = append(out, "Leurre's hook was removed, changed or overridden in Claude Code's settings: possible tampering.")
+	}
+	if g := resp.Status.Guard; g != nil && !g.Notify {
+		out = append(out, "Alerts cannot be shown on the desktop: look at `leurre history`.")
+	}
 	return out
 }
 

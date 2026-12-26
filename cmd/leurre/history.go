@@ -2,7 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/EleuchAhmed/leurre/internal/intercept"
@@ -17,6 +21,8 @@ const openTimeout = 20 * time.Second
 // history records what the daemon detects. Without a store (rec is nil) it
 // records nothing: detection must go on when the disk does not.
 type history struct {
+	store   *store.Store // nil with rec
+	alert   func(store.Kind)
 	rec     *store.Recorder
 	enabled bool
 	stop    func()
@@ -24,11 +30,14 @@ type history struct {
 
 // startHistory opens the store. A failure never stops the daemon; it is
 // logged and shown by `leurre status`.
-func startHistory(ctx context.Context, l loadedTraps, retention time.Duration, logger *slog.Logger) *history {
-	h := &history{enabled: l.storeKey != nil, stop: func() {}}
+func startHistory(ctx context.Context, l loadedTraps, retention time.Duration, alert func(store.Kind), logger *slog.Logger) *history {
+	h := &history{alert: alert, enabled: l.storeKey != nil, stop: func() {}}
 	if !h.enabled {
 		return h
 	}
+	// A store always goes with the trap registry.
+	_, err := os.Lstat(filepath.Join(l.dataDir, store.FileName))
+	missing := !l.created && errors.Is(err, fs.ErrNotExist)
 	openCtx, cancel := context.WithTimeout(ctx, openTimeout)
 	defer cancel()
 	s, replaced, err := store.OpenOrReplace(openCtx, l.dataDir, l.storeKey)
@@ -42,7 +51,10 @@ func startHistory(ctx context.Context, l loadedTraps, retention time.Duration, l
 	if retention == 0 {
 		retention = store.DefaultRetention
 	}
-	h.rec = store.NewRecorder(s, retention, logger)
+	h.store, h.rec = s, store.NewRecorder(s, retention, logger)
+	if missing || replaced {
+		h.event(store.Event{At: time.Now(), Kind: store.KindHistoryLost})
+	}
 	runCtx, stopRun := context.WithCancel(context.WithoutCancel(ctx))
 	done := make(chan struct{})
 	go func() {
@@ -82,10 +94,20 @@ var (
 	}
 )
 
-func (h *history) finding(f intercept.Finding) {
-	if h.rec == nil {
-		return
+// event records an event and shows it if it is worth an alert. It never
+// blocks.
+func (h *history) event(e store.Event) {
+	if h.rec != nil {
+		h.rec.Record(e)
 	}
+	h.alert(e.Kind)
+}
+
+func (h *history) trapsLost() {
+	h.event(store.Event{At: time.Now(), Kind: store.KindTrapsLost})
+}
+
+func (h *history) finding(f intercept.Finding) {
 	kind := reasonKinds[f.Reason]
 	if f.Event.IsResponse() {
 		kind = alertKinds[f.Alert]
@@ -94,18 +116,15 @@ func (h *history) finding(f intercept.Finding) {
 	for _, id := range f.Traps {
 		d.Traps = append(d.Traps, string(id))
 	}
-	h.rec.Record(store.Event{At: time.Now(), Kind: kind, Details: d})
+	h.event(store.Event{At: time.Now(), Kind: kind, Details: d})
 }
 
 func (h *history) trapRead(e trapfs.Event) {
-	if h.rec == nil {
-		return
-	}
 	r := store.Reader{Class: string(e.Reader.Class), Agent: string(e.Reader.Agent), Partial: e.Reader.Partial}
 	for _, p := range e.Reader.Chain { // without the arguments (rule 1)
 		r.Chain = append(r.Chain, store.Process{PID: p.PID, Name: p.Name, Exe: p.Exe})
 	}
-	h.rec.Record(store.Event{At: e.Time, Kind: store.KindTrapRead, Details: store.Details{Traps: []string{string(e.Trap)}, Reader: &r}})
+	h.event(store.Event{At: e.Time, Kind: store.KindTrapRead, Details: store.Details{Traps: []string{string(e.Trap)}, Reader: &r}})
 }
 
 func (h *history) missed(n int) {

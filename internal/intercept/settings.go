@@ -2,12 +2,15 @@ package intercept
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"golang.org/x/sys/unix"
@@ -132,6 +135,52 @@ func CountLeurreHooks(data []byte) (int, error) {
 		n += c
 	}
 	return n, nil
+}
+
+// HookEntry is a Leurre hook in a settings file.
+type HookEntry struct {
+	Event string // as Claude Code names it, for example PreToolUse
+	// Fingerprint is the SHA-256 of the event, the matcher and the whole hook
+	// object: any change gives another one.
+	Fingerprint string
+	AllTools    bool // the matcher covers every tool
+}
+
+// SettingsHooks is what a settings file means for Leurre's hooks.
+type SettingsHooks struct {
+	Entries     []HookEntry
+	DisablesAll bool // disableAllHooks
+	ManagedOnly bool // allowManagedHooksOnly (managed settings only)
+}
+
+// ReadHooks reads the hooks of a settings document. An invalid document is an
+// error: Claude Code would not load its hooks.
+func ReadHooks(data []byte) (SettingsHooks, error) {
+	entries, err := leurreEntries(data)
+	if err != nil {
+		return SettingsHooks{}, err
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return SettingsHooks{}, fmt.Errorf("%w: settings are not a valid JSON object", ErrMalformed)
+	}
+	out := SettingsHooks{DisablesAll: disablesAllHooks(data)}
+	out.ManagedOnly, _ = doc["allowManagedHooksOnly"].(bool)
+	for fp := range entries {
+		var parts []any
+		if err := json.Unmarshal([]byte(fp), &parts); err != nil || len(parts) != 3 {
+			return SettingsHooks{}, fmt.Errorf("%w: hook entry", ErrMalformed)
+		}
+		event, _ := parts[0].(string)
+		matcher, isText := parts[1].(string)
+		sum := sha256.Sum256([]byte(fp))
+		out.Entries = append(out.Entries, HookEntry{
+			Event: event, Fingerprint: hex.EncodeToString(sum[:]),
+			AllTools: parts[1] == nil || isText && (matcher == "" || matcher == "*"),
+		})
+	}
+	slices.SortFunc(out.Entries, func(a, b HookEntry) int { return strings.Compare(a.Fingerprint, b.Fingerprint) })
+	return out, nil
 }
 
 // keepsEntries reports whether every Leurre entry of before is still in

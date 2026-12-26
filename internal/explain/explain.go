@@ -142,6 +142,22 @@ func Event(k store.Kind) string {
 		return "A response was too long to check completely."
 	case store.KindTrapRead:
 		return "A program opened a trap file. This is information, not an alert: indexers and backups do it too. The program's name can be forged."
+	case store.KindHooksLost:
+		return "Leurre's hook was removed, changed or overridden in Claude Code's settings: calls may no longer be checked. If you did it, run `leurre guard accept`."
+	case store.KindHooksRestored:
+		return "Leurre's hook is back in Claude Code's settings, as it was."
+	case store.KindHooksDisabled:
+		return "A project's settings switch off every hook: Leurre does not see the sessions opened in that project. Remove disableAllHooks from the file."
+	case store.KindConfigChanged:
+		return "Leurre's own configuration or service files changed. If it was not you, check them."
+	case store.KindTrapsLost:
+		return "The trap files stopped working or could not start: unmounted, changed or deleted (`leurre traps disable` does it too). Restart the daemon to restore them."
+	case store.KindTrapsRenewed:
+		return "The trap registry was missing or unreadable, so new trap values were made. Values read before are no longer recognized."
+	case store.KindHistoryLost:
+		return "The history was missing or unreadable, so a new one was started. Earlier events are lost."
+	case store.KindNotRunning:
+		return "Leurre was not running for a time: a restart of the computer, a crash, or something stopped it. Nothing was checked meanwhile."
 	case store.KindNotRecorded:
 		return "Events were detected but not recorded: the history has a hole."
 	}

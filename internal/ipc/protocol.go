@@ -92,6 +92,42 @@ type Status struct {
 	TrapFiles TrapFiles `json:"trap_files,omitempty"`
 	// History is whether events are recorded, "" from a daemon without a store.
 	History History `json:"history,omitempty"`
+	// Guard is nil from a daemon without one.
+	Guard *GuardStatus `json:"guard,omitempty"`
+}
+
+// GuardStatus is the state of the anti-tampering (D33).
+type GuardStatus struct {
+	Hooks HookState `json:"hooks"` // "" before the first check
+	// DisabledIn counts the project files that switch hooks off (L19).
+	DisabledIn int `json:"disabled_in"`
+	// LastHook is the last call of the hook since the daemon started: the
+	// only proof that it really runs. Zero: none.
+	LastHook time.Time `json:"last_hook,omitzero"`
+	// Notify: alerts can be shown on the desktop.
+	Notify bool `json:"notify"`
+}
+
+// HookState is the state of Leurre's hook in Claude Code's settings.
+type HookState string
+
+// Hook states.
+const (
+	HooksOff     HookState = "off"     // never seen
+	HooksOn      HookState = "on"      // on every event
+	HooksPartial HookState = "partial" // not on every event
+	HooksLost    HookState = "lost"    // removed, changed or overridden
+)
+
+func (g *GuardStatus) valid() bool {
+	if g == nil {
+		return true
+	}
+	switch g.Hooks {
+	case "", HooksOff, HooksOn, HooksPartial, HooksLost:
+		return g.DisabledIn >= 0
+	}
+	return false
 }
 
 // History is the state of the event store (D31).
@@ -268,7 +304,7 @@ func DecodeResponse(line []byte) (Response, error) {
 	}
 	if st := resp.Status; st != nil {
 		if st.Version == "" || !validID(st.Version) || (st.PeerMode != PeerSameUID && st.PeerMode != PeerAllowList) ||
-			(st.KeyStorage != "" && st.KeyStorage != "keyring" && st.KeyStorage != "file") || st.Traps < 0 || !st.TrapFiles.valid() || !st.History.valid() {
+			(st.KeyStorage != "" && st.KeyStorage != "keyring" && st.KeyStorage != "file") || st.Traps < 0 || !st.TrapFiles.valid() || !st.History.valid() || !st.Guard.valid() {
 			return Response{}, fmt.Errorf("%w: invalid status", ErrMalformed)
 		}
 	}
@@ -325,7 +361,8 @@ var (
 	}
 	responseSchema = schema{
 		"v": nil, "id": nil, "ok": nil,
-		"status":  {"protocol": nil, "version": nil, "pid": nil, "started_at": nil, "uptime_s": nil, "peer_mode": nil, "key_storage": nil, "traps": nil, "trap_files": nil, "history": nil},
+		"status": {"protocol": nil, "version": nil, "pid": nil, "started_at": nil, "uptime_s": nil, "peer_mode": nil, "key_storage": nil, "traps": nil, "trap_files": nil, "history": nil,
+			"guard": {"hooks": nil, "disabled_in": nil, "last_hook": nil, "notify": nil}},
 		"verdict": {"decision": nil, "reason": nil, "alerts": {"severity": nil, "kind": nil}},
 		"error":   {"code": nil, "msg": nil},
 	}

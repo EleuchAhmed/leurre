@@ -105,7 +105,7 @@ func patternHitsDaemon(arg string) bool {
 			}
 		}
 	}
-	for _, unit := range []string{"leurre", "leurre.service", "leurre-mount", "leurre-mount.service"} {
+	for _, unit := range []string{"leurre", "leurre.service", "leurre-mount", "leurre-mount.service", "leurre-watch", "leurre-watch.service"} {
 		if ok, _ := filepath.Match(arg, unit); ok {
 			return true
 		}
@@ -189,8 +189,9 @@ func CheckCommand(cmd string, cfg TamperConfig) bool {
 			// is a trap without a visible refusal; `leurre traps` says where
 			// the trap files are and turns them off (A9, L1); `leurre scan`
 			// prints the leak paths, which is an attack plan (B3, L25), and
-			// `leurre history` what was detected (L2).
-			if name == "leurre" && i+1 < len(seg) && slices.Contains([]string{"hook", "traps", "mount-helper", "scan", "history"}, seg[i+1]) {
+			// `leurre history` what was detected (L2); `leurre guard`
+			// accepts a removed hook as normal (L1).
+			if name == "leurre" && i+1 < len(seg) && slices.Contains([]string{"hook", "traps", "mount-helper", "scan", "history", "guard", "watch"}, seg[i+1]) {
 				return true
 			}
 		}
@@ -218,7 +219,7 @@ func CheckCommand(cmd string, cfg TamperConfig) bool {
 			}
 		}
 	}
-	if strings.Contains(lower, "leurre.service") || strings.Contains(lower, "leurre-mount.service") {
+	if strings.Contains(lower, "leurre.service") || strings.Contains(lower, "leurre-mount.service") || strings.Contains(lower, "leurre-watch.service") {
 		return true
 	}
 	// Rewriting a Claude Code settings file (L12).

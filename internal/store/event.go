@@ -19,6 +19,15 @@ const (
 	KindImageInResponse    Kind = "image_in_response"
 	KindIncompleteResponse Kind = "incomplete_response"
 	KindTrapRead           Kind = "trap_read" // information, not an alert (L6)
+	// Guard (Block 6): signs that Leurre was changed, stopped or cut off.
+	KindHooksLost     Kind = "hooks_lost"     // Leurre's hook removed, changed or overridden
+	KindHooksRestored Kind = "hooks_restored" // it is back
+	KindHooksDisabled Kind = "hooks_disabled" // a project switches every hook off (L19)
+	KindConfigChanged Kind = "config_changed" // Leurre's configuration or units
+	KindTrapsLost     Kind = "traps_lost"     // trap files unmounted or changed
+	KindTrapsRenewed  Kind = "traps_renewed"  // the registry was lost: new values (L21)
+	KindHistoryLost   Kind = "history_lost"   // the store was missing or unreadable
+	KindNotRunning    Kind = "not_running"    // the daemon was not running
 	// KindNotRecorded counts events that could not be written: the history
 	// has a hole, and says so (rule 10).
 	KindNotRecorded Kind = "not_recorded"
@@ -27,7 +36,9 @@ const (
 // Kinds lists every kind.
 var Kinds = []Kind{
 	KindTrapInCall, KindTamperInCall, KindIncompleteCall, KindTrapInResponse,
-	KindImageInResponse, KindIncompleteResponse, KindTrapRead, KindNotRecorded,
+	KindImageInResponse, KindIncompleteResponse, KindTrapRead, KindHooksLost,
+	KindHooksRestored, KindHooksDisabled, KindConfigChanged, KindTrapsLost,
+	KindTrapsRenewed, KindHistoryLost, KindNotRunning, KindNotRecorded,
 }
 
 func (k Kind) known() bool { return slices.Contains(Kinds, k) }
@@ -51,6 +62,11 @@ type Details struct {
 	Fields []string `json:"fields,omitempty"` // JSON paths, never values
 	Reader *Reader  `json:"reader,omitempty"`
 	Count  int      `json:"count,omitempty"` // KindNotRecorded
+	File   string   `json:"file,omitempty"`  // the file that was changed
+	// Since is when the daemon was last seen running, and Abrupt that it did
+	// not stop normally (KindNotRunning).
+	Since  time.Time `json:"since,omitzero"`
+	Abrupt bool      `json:"abrupt,omitempty"`
 	// Clipped: lists or texts were longer than the store keeps.
 	Clipped bool `json:"clipped,omitempty"`
 }
@@ -97,7 +113,7 @@ func (d Details) bounded() Details {
 		}
 		return out
 	}
-	d.Agent, d.Hook, d.Tool = text(d.Agent), text(d.Hook), text(d.Tool)
+	d.Agent, d.Hook, d.Tool, d.File = text(d.Agent), text(d.Hook), text(d.Tool), text(d.File)
 	d.Traps, d.Fields = list(d.Traps), list(d.Fields)
 	if d.Reader != nil {
 		r := *d.Reader

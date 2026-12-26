@@ -67,6 +67,46 @@
     {
       "id": 8,
       "time": "2026-12-26T10:07:00Z",
+      "kind": "hooks_lost"
+    },
+    {
+      "id": 9,
+      "time": "2026-12-26T10:08:00Z",
+      "kind": "hooks_restored"
+    },
+    {
+      "id": 10,
+      "time": "2026-12-26T10:09:00Z",
+      "kind": "hooks_disabled"
+    },
+    {
+      "id": 11,
+      "time": "2026-12-26T10:10:00Z",
+      "kind": "config_changed"
+    },
+    {
+      "id": 12,
+      "time": "2026-12-26T10:11:00Z",
+      "kind": "traps_lost"
+    },
+    {
+      "id": 13,
+      "time": "2026-12-26T10:12:00Z",
+      "kind": "traps_renewed"
+    },
+    {
+      "id": 14,
+      "time": "2026-12-26T10:13:00Z",
+      "kind": "history_lost"
+    },
+    {
+      "id": 15,
+      "time": "2026-12-26T10:14:00Z",
+      "kind": "not_running"
+    },
+    {
+      "id": 16,
+      "time": "2026-12-26T10:15:00Z",
       "kind": "not_recorded",
       "count": 12,
       "clipped": true

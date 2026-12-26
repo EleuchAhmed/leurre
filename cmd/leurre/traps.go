@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -9,7 +8,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -133,12 +131,8 @@ func enableTraps(ctx context.Context, getenv func(string) string, in io.Reader, 
 		"Undo at any time with `leurre traps disable`.\n\nType yes to create it: ", inst.dir, len(reg.Traps)); err != nil {
 		return fmt.Errorf("traps enable: %w", err)
 	}
-	answer, err := bufio.NewReader(io.LimitReader(in, 64)).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
+	if err := confirm(in); err != nil {
 		return fmt.Errorf("traps enable: %w", err)
-	}
-	if strings.TrimSpace(answer) != "yes" {
-		return errors.New("traps enable: not confirmed, nothing was created")
 	}
 	if err := os.MkdirAll(inst.dir, 0o700); err != nil {
 		return fmt.Errorf("traps enable: %w", err)
@@ -189,6 +183,9 @@ func startTrapFiles(ctx context.Context, cfg *trapfs.Config) (state func(context
 	s, err := trapfs.Start(ctx, *cfg)
 	if err != nil {
 		cfg.Logger.ErrorContext(ctx, "daemon: trap files cannot be served", "err", err)
+		if cfg.Lost != nil {
+			cfg.Lost()
+		}
 		return constant(ipc.TrapFilesFailed), func() {}
 	}
 	return s.State, func() {

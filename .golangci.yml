@@ -41,6 +41,7 @@ linters:
             - go.yaml.in/yaml/v4
             - github.com/spf13/cobra
             - golang.org/x/sys
+            - github.com/godbus/dbus/v5
             # END allowed-deps
         hostile-content-readers:
           files:

@@ -241,7 +241,7 @@ func TestHistoryEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := startHistory(context.Background(), loadedTraps{storeKey: key, dataDir: keys.DataDir(getenv)}, 0, slog.New(slog.DiscardHandler))
+	h := startHistory(context.Background(), loadedTraps{storeKey: key, dataDir: keys.DataDir(getenv), created: true}, 0, func(store.Kind) {}, slog.New(slog.DiscardHandler))
 	for _, r := range []ipc.Reason{ipc.ReasonTrapValue, ipc.ReasonTamper, ipc.ReasonIncomplete} {
 		h.finding(intercept.Finding{Event: ipc.EventPreToolUse, Reason: r, Traps: []match.TrapID{"t-1"}})
 	}

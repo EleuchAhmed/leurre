@@ -66,6 +66,29 @@ func TestMountUnit(t *testing.T) {
 	}
 }
 
+// TestWatchUnit: the heartbeat must outlive the daemon, so nothing may tie it
+// to the daemon's unit, and it has no network (rule 5).
+func TestWatchUnit(t *testing.T) {
+	t.Parallel()
+	got := readUnit(t, "leurre-watch.service")
+	for k, v := range map[string]string{
+		"Service.Type":                    "notify",
+		"Service.ExecStart":               "/usr/bin/leurre watch",
+		"Service.Restart":                 "always",
+		"Service.RestrictAddressFamilies": "AF_UNIX",
+		"Service.NoNewPrivileges":         "yes",
+	} {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+		}
+	}
+	for _, k := range []string{"Unit.Requires", "Unit.BindsTo", "Unit.PartOf"} {
+		if v, ok := got[k]; ok {
+			t.Errorf("%s=%s stops the heartbeat with the daemon", k, v)
+		}
+	}
+}
+
 // TestSystemdUnit pins the settings D3 and D24 rely on.
 func TestSystemdUnit(t *testing.T) {
 	t.Parallel()
@@ -78,7 +101,7 @@ func TestSystemdUnit(t *testing.T) {
 		"Service.UMask":                   "0077",
 		"Service.NoNewPrivileges":         "yes",
 		"Service.RestrictAddressFamilies": "AF_UNIX",
-		"Unit.Wants":                      "leurre-mount.service",
+		"Unit.Wants":                      "leurre-mount.service leurre-watch.service",
 		"Unit.After":                      "leurre-mount.service",
 		"Install.WantedBy":                "default.target",
 	}

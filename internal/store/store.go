@@ -438,6 +438,45 @@ func (s *Store) Events(ctx context.Context, since time.Time, limit int) (events 
 	return events, bad, nil
 }
 
+// SaveState keeps a small encrypted value of the daemon under name.
+func (s *Store) SaveState(ctx context.Context, name string, value []byte) error {
+	sealed, err := s.sealer.seal(value, metaPlace(name))
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, "INSERT INTO meta (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value", name, sealed)
+	if err != nil {
+		return damaged("save state", err)
+	}
+	return nil
+}
+
+// LoadState returns the value saved under name, nil if there is none. One
+// that does not open is an ErrRow.
+func (s *Store) LoadState(ctx context.Context, name string) ([]byte, error) {
+	var sealed []byte
+	err := s.db.QueryRowContext(ctx, "SELECT value FROM meta WHERE name = ?", name).Scan(&sealed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, damaged("load state", err)
+	}
+	value, err := s.sealer.open(sealed, metaPlace(name))
+	if err != nil {
+		return nil, fmt.Errorf("%w: table meta, column value, row %s", ErrRow, name)
+	}
+	return value, nil
+}
+
+// DeleteState forgets the value saved under name.
+func (s *Store) DeleteState(ctx context.Context, name string) error {
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM meta WHERE name = ?", name); err != nil {
+		return damaged("delete state", err)
+	}
+	return nil
+}
+
 // Purge deletes the events before the given time, and the oldest ones of
 // each kind over the limit. It returns how many were deleted.
 func (s *Store) Purge(ctx context.Context, before time.Time) (int64, error) {
