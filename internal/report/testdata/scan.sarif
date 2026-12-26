@@ -1,0 +1,456 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Leurre",
+          "version": "test",
+          "informationUri": "https://github.com/EleuchAhmed/leurre",
+          "rules": [
+            {
+              "id": "LEURRE001",
+              "name": "HooksDisabled",
+              "shortDescription": {
+                "text": "Agent hooks switched off by the repository"
+              },
+              "fullDescription": {
+                "text": "This setting switches off every hook, including security hooks, for whoever opens an AI agent in this repository."
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "LEURRE002",
+              "name": "UnknownMcpServer",
+              "shortDescription": {
+                "text": "MCP server Leurre does not know"
+              },
+              "fullDescription": {
+                "text": "The repository declares an MCP server whose effects are not known. It is assumed to read untrusted content, read private data and send data out."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "LEURRE003",
+              "name": "LiteralValue",
+              "shortDescription": {
+                "text": "Value that may be a secret in a configuration file"
+              },
+              "fullDescription": {
+                "text": "A value is written in the file where an environment variable could be used. Leurre hides it and does not know whether it is a secret."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "LEURRE004",
+              "name": "RepositoryHook",
+              "shortDescription": {
+                "text": "Hook that runs a program"
+              },
+              "fullDescription": {
+                "text": "The repository declares a hook: once the project is trusted, the agent runs it on the machine of whoever opens it."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "LEURRE005",
+              "name": "BroadPermission",
+              "shortDescription": {
+                "text": "Permission granted without a question"
+              },
+              "fullDescription": {
+                "text": "Once the project is trusted, this rule lets the agent use the tool without asking."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "LEURRE006",
+              "name": "FileNotRead",
+              "shortDescription": {
+                "text": "Configuration that could not be read"
+              },
+              "fullDescription": {
+                "text": "Leurre skipped this file or field. What it holds is not in the results."
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            }
+          ]
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": true,
+          "toolExecutionNotifications": [
+            {
+              "level": "note",
+              "message": {
+                "text": "Only the repository's own files were read. Leak paths depend on each user's machine and are not computed here: run leurre scan there."
+              }
+            },
+            {
+              "level": "note",
+              "message": {
+                "text": "The search for projects reached a limit: some may be missing."
+              }
+            },
+            {
+              "level": "note",
+              "message": {
+                "text": "A limit of this scan."
+              }
+            },
+            {
+              "level": "note",
+              "message": {
+                "text": "Claude Code: a blind spot"
+              }
+            },
+            {
+              "level": "note",
+              "message": {
+                "text": "Codex: a blind spot"
+              }
+            }
+          ]
+        }
+      ],
+      "results": [
+        {
+          "ruleId": "LEURRE002",
+          "ruleIndex": 1,
+          "level": "warning",
+          "message": {
+            "text": "MCP server zzdb is not known to Leurre: check what it can read and send."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".claude.json"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "leurre/v1": "f31c49b6d33d35653deb0e6ed3a55d14"
+          }
+        },
+        {
+          "ruleId": "LEURRE002",
+          "ruleIndex": 1,
+          "level": "warning",
+          "message": {
+            "text": "MCP server zzweb is not known to Leurre: check what it can read and send."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".claude.json"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "leurre/v1": "575aa178659871c1fc68b9e0ffdd038a"
+          }
+        },
+        {
+          "ruleId": "LEURRE003",
+          "ruleIndex": 2,
+          "level": "warning",
+          "message": {
+            "text": "Value written in the file, possibly a secret: MCP server zzdb: args\\[3\\]"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".claude.json"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "leurre/v1": "e733ebe584d6503bb277d154bcc999ef"
+          }
+        },
+        {
+          "ruleId": "LEURRE003",
+          "ruleIndex": 2,
+          "level": "warning",
+          "message": {
+            "text": "Value written in the file, possibly a secret: MCP server zzdb: env.DB_PASSWORD"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".claude.json"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "leurre/v1": "a5f11dcfb3a59d798dd57510da25f773"
+          }
+        },
+        {
+          "ruleId": "LEURRE003",
+          "ruleIndex": 2,
+          "level": "warning",
+          "message": {
+            "text": "Value written in the file, possibly a secret: MCP server zzweb: headers.Authorization"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".claude.json"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "leurre/v1": "cc777e9985ea0a5a622a87a5d70b59c4"
+          }
+        },
+        {
+          "ruleId": "LEURRE003",
+          "ruleIndex": 2,
+          "level": "warning",
+          "message": {
+            "text": "Value written in the file, possibly a secret: env.TOKEN"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".claude/settings.json"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "leurre/v1": "895ddd950872059765d839cb17c1eae0"
+          }
+        },
+        {
+          "ruleId": "LEURRE005",
+          "ruleIndex": 4,
+          "level": "warning",
+          "message": {
+            "text": "Every use of mcp__zzdb is allowed without a question."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".claude/settings.json"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "leurre/v1": "98b0a25198de4efc9c72e4886f4f2656"
+          }
+        },
+        {
+          "ruleId": "LEURRE006",
+          "ruleIndex": 5,
+          "level": "warning",
+          "message": {
+            "text": "Skipped: malformed."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".codex/zzcorp.config.toml"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "leurre/v1": "0168161bca94b8f4a2ad5ec56d11a2f7"
+          }
+        },
+        {
+          "ruleId": "LEURRE006",
+          "ruleIndex": 5,
+          "level": "warning",
+          "message": {
+            "text": "Skipped: malformed."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "work/other/.mcp.json"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "leurre/v1": "3beed55d5b3ea5e9e5d196addeaf026d"
+          }
+        },
+        {
+          "ruleId": "LEURRE001",
+          "ruleIndex": 0,
+          "level": "error",
+          "message": {
+            "text": "This file switches off every hook, including Leurre's, in the sessions it applies to."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "work/zzclient/.claude/settings.json"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "leurre/v1": "4861f3cb40289e8fb613b241860140f0"
+          }
+        },
+        {
+          "ruleId": "LEURRE004",
+          "ruleIndex": 3,
+          "level": "warning",
+          "message": {
+            "text": "Hook on SessionStart runs zztool."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "work/zzclient/.claude/settings.json"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "leurre/v1": "9118548fc96a209c2190d58db17f5c49"
+          }
+        },
+        {
+          "ruleId": "LEURRE005",
+          "ruleIndex": 4,
+          "level": "warning",
+          "message": {
+            "text": "Every use of Bash is allowed without a question."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "work/zzclient/.claude/settings.json"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "leurre/v1": "111a5a10a4069fef6abfb8fef19cea0d"
+          }
+        },
+        {
+          "ruleId": "LEURRE002",
+          "ruleIndex": 1,
+          "level": "warning",
+          "message": {
+            "text": "MCP server zztool is not known to Leurre: check what it can read and send."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "work/zzclient/.mcp.json"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "leurre/v1": "891df075e302433a2c3d9a7da71c7836"
+          }
+        },
+        {
+          "ruleId": "LEURRE003",
+          "ruleIndex": 2,
+          "level": "warning",
+          "message": {
+            "text": "Value written in the file, possibly a secret: MCP server zztool: env.K"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "work/zzclient/.mcp.json"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "leurre/v1": "55cbe5b763d9091f136c3b62f9f23b5c"
+          }
+        }
+      ]
+    }
+  ]
+}

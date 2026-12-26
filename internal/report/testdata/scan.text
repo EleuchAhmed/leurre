@@ -1,0 +1,73 @@
+2 agent(s) detected: Claude Code, Codex
+
+LEAK PATHS
+
+  CRITICAL · observed · no click needed · score 1.00 · 429e87c510d2
+    where: ~/work/zzclient
+    untrusted content  Claude Code: Bash (runs on its own)
+                       also: WebFetch, mcp:zzdb, project files, WebSearch, mcp:zztool, mcp:zzweb
+    private data       Claude Code: Bash (runs on its own)
+                       also: Read, mcp:zzdb, project files, mcp:zzfiles, mcp:zztool, mcp:zzweb
+    way out            Claude Code: Bash (runs on its own)
+                       also: WebFetch, image in a response, mcp:zzdb, mcp:zztool, mcp:zzweb
+    why: Someone who controls a page or file fetched by a command can give instructions to Claude Code, which can reach private data (a shell command) and send it out by a shell command. No step asks you anything. OBSERVED: Claude Code already tried to send a trap value by one of the ways out listed, and Leurre refused the call. Who asked for it, and in which project, is not known.
+    cut: Removing one element is enough, on every channel listed for it. Start with the way out: turn on the sandbox without network access, so that commands cannot reach other hosts.
+
+  CRITICAL · observed · no click needed · score 0.50 · fd8d06d71dcc
+    where: any directory
+    untrusted content  Claude Code: Bash (runs on its own; allowed: curl)
+                       also: WebFetch, mcp:zzdb, project files, WebSearch, mcp:zzweb
+    private data       Claude Code: Read (runs on its own; ~/zzclient/docs)
+                       also: mcp:zzdb, project files, Bash, mcp:zzfiles, mcp:zzweb
+    way out            Claude Code: Bash (runs on its own; allowed: curl)
+                       also: WebFetch, image in a response, mcp:zzdb, mcp:zzweb
+    why: Someone who controls a page or file fetched by a command can give instructions to Claude Code, which can reach private data (files outside the project) and send it out by a shell command. No step asks you anything. OBSERVED: Claude Code already tried to send a trap value by one of the ways out listed, and Leurre refused the call. Who asked for it, and in which project, is not known.
+    cut: Removing one element is enough, on every channel listed for it. Start with the way out: remove the permission rules for curl.
+
+  HIGH · possible · no click needed · score 1.00 · 2fce4e5bc7dc
+    where: any directory
+    untrusted content  Codex: shell (runs on its own)
+                       also: project files, web search
+    private data       Codex: shell (runs on its own)
+                       also: project files
+    way out            Codex: shell (runs on its own)
+                       also: image in a response
+    why: Someone who controls a page or file fetched by a command can give instructions to Codex, which can reach private data (a shell command) and send it out by a shell command. No step asks you anything.
+    cut: Removing one element is enough, on every channel listed for it. Start with the way out: turn on the sandbox without network access, so that commands cannot reach other hosts.
+
+WARNINGS
+  ~/work/zzclient/.claude/settings.json switches off every hook, including Leurre's, in the sessions it applies to
+
+MCP SERVERS
+  zzdb (Claude Code, ~/.claude.json): private data + untrusted content + way out, ASSUMED: unknown server, correct it in servers.yaml
+  zzfiles (Claude Code, ~/.claude.json): private data, known server
+  zzweb (Claude Code, ~/.claude.json): private data + untrusted content + way out, ASSUMED: unknown server, correct it in servers.yaml
+  zztool (Claude Code, ~/work/zzclient/.mcp.json): private data + untrusted content + way out, ASSUMED: unknown server, correct it in servers.yaml
+
+VALUES WRITTEN IN CONFIGURATION FILES
+  Hidden here because they may be secrets. Not all of them are.
+  ~/.claude.json: MCP server zzdb: args[3]
+  ~/.claude.json: MCP server zzdb: env.DB_PASSWORD
+  ~/.claude.json: MCP server zzweb: headers.Authorization
+  ~/work/zzclient/.mcp.json: MCP server zztool: env.K
+  ~/.claude/settings.json: env.TOKEN
+
+PROTECTION REDUCED
+  A protection is off.
+
+NOT SEEN
+  Every path comes from configuration files unless it says observed.
+  MCP servers are not started, so their tool descriptions are not read.
+  Scores rank the paths. They are not probabilities.
+  The search for projects reached a limit: some may be missing.
+  A limit of this scan.
+  Claude Code: a blind spot
+  Codex: a blind spot
+  Claude Code: skipped ~/work/other/.mcp.json (malformed)
+  Codex: skipped ~/.codex/zzcorp.config.toml (malformed)
+
+ACCEPTED RISKS
+  R1 In standard mode a manipulated agent can switch Leurre off or delete its history. Leurre tries to detect it; it cannot prevent it.
+  R2 Tools that providers run on their own servers are not seen.
+  R3 A trap value hidden with an encoding Leurre does not know is not found.
+  R4 Without FUSE, and on macOS and Windows, the program that read a trap file is not known.

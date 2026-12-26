@@ -1,0 +1,29 @@
+Events since 2026-12-25
+
+  (older events are not shown: use --limit)
+  2026-12-26 10:00:00  BLOCKED   trap value in a tool call · agent claude-code · tool Bash · in tool_input.command · trap t-aaaaaaaaaa
+  2026-12-26 10:01:00  BLOCKED   command against Leurre
+  2026-12-26 10:02:00  BLOCKED   call not fully checked
+  2026-12-26 10:03:00  DETECTED  trap value in a response
+  2026-12-26 10:04:00  DETECTED  external image in a response
+  2026-12-26 10:05:00  NOTE      response not fully checked
+  2026-12-26 10:06:00  INFO      trap file opened · trap t-bbbbbbbbbb · by cat�[2J� (pid 7) · run by codex · parents partly unknown
+  2026-12-26 10:07:00  MISSING   events not recorded · 12 event(s) · shortened
+
+WHAT IT MEANS
+  An agent put a trap value in a tool call. Leurre refused the call. Nothing real was in it, but a real secret could have taken the same way.
+  An agent ran a command aimed at Leurre itself. Leurre refused it.
+  A tool call was too large or too slow to check completely, so it was refused. This is a precaution, not a detection.
+  A trap value was in a response. It was detected after display, not prevented.
+  A response contained an image from another host. Its address can carry data out. Most are harmless.
+  A response was too long to check completely.
+  A program opened a trap file. This is information, not an alert: indexers and backups do it too. The program's name can be forged.
+  Events were detected but not recorded: the history has a hole.
+
+LIMITS
+  2 row(s) of the history do not open: they were changed or damaged. Possible tampering.
+  A protection is off.
+  R1 In standard mode a manipulated agent can switch Leurre off or delete its history. Leurre tries to detect it; it cannot prevent it.
+  R2 Tools that providers run on their own servers are not seen.
+  R3 A trap value hidden with an encoding Leurre does not know is not found.
+  R4 Without FUSE, and on macOS and Windows, the program that read a trap file is not known.

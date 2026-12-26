@@ -1,5 +1,3 @@
-// Package report writes scan results for people. Results hold no secret
-// value: the collectors mask them (rule 1).
 package report
 
 import (
@@ -7,20 +5,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/EleuchAhmed/leurre/internal/collectors"
 	"github.com/EleuchAhmed/leurre/internal/graph"
 )
-
-// Scan is everything one scan found.
-type Scan struct {
-	Inventories []collectors.Inventory
-	Names       map[string]string // agent ID -> display name
-	Map         graph.Result
-	// Truncated: the search for projects reached a limit.
-	Truncated bool
-	// Limits are what could not be done in this scan.
-	Limits []string
-}
 
 var clickText = map[graph.Click]string{
 	graph.ClickNone:     "no click needed",
@@ -45,79 +31,95 @@ var approvalText = map[graph.Approval]string{
 // maxProjects is how many project names a path lists.
 const maxProjects = 5
 
+// maxMasked is how many masked values the text lists.
+const maxMasked = 10
+
 // Text writes a scan for the terminal.
 func Text(w io.Writer, s Scan) error {
+	d, err := NewDocument(s)
+	if err != nil {
+		return err
+	}
 	var b strings.Builder
+	line := func(format string, args ...any) {
+		b.WriteString(plain(fmt.Sprintf(format, args...)) + "\n")
+	}
+	title := func(t string) { b.WriteString("\n" + t + "\n") }
+
 	var found []string
-	for _, inv := range s.Inventories {
-		if inv.Detected {
-			found = append(found, s.name(inv.Agent))
-		}
+	for _, a := range d.Agents {
+		found = append(found, a.Name)
 	}
 	if len(found) == 0 {
-		b.WriteString("No supported AI agent detected (Claude Code, Codex).\n")
+		line("No supported AI agent detected (Claude Code, Codex).")
 	} else {
-		fmt.Fprintf(&b, "%d agent(s) detected: %s\n", len(found), strings.Join(found, ", "))
+		line("%d agent(s) detected: %s", len(found), strings.Join(found, ", "))
 	}
 
-	b.WriteString("\nLEAK PATHS\n")
-	if len(s.Map.Paths) == 0 {
-		b.WriteString("  None found. This is not a proof that none exists: see the blind spots.\n")
+	title("LEAK PATHS")
+	if len(d.Paths) == 0 {
+		line("  None found. This is not a proof that none exists: see the blind spots.")
 	}
-	for _, p := range s.Map.Paths {
-		fmt.Fprintf(&b, "\n  %s · %s · %s · score %.2f · %s\n", strings.ToUpper(string(p.Severity)), p.Status, clickText[p.Click], p.Score, p.ID)
-		fmt.Fprintf(&b, "    where: %s\n", places(p.Projects))
+	for _, p := range d.Paths {
+		b.WriteString("\n")
+		line("  %s · %s · %s · score %.2f · %s", strings.ToUpper(string(p.Severity)), p.Status, clickText[p.Click], p.Score, p.ID)
+		line("    where: %s", places(p.Projects))
 		for _, st := range p.Steps {
-			fmt.Fprintf(&b, "    %-18s %s: %s (%s)\n", elementText[st.Element], s.name(st.Agent), st.Channel, describe(st))
+			line("    %-18s %s: %s (%s)", elementText[st.Element], d.name(st.Agent), st.Channel, describe(st))
 			if len(st.Also) > 0 {
-				fmt.Fprintf(&b, "    %-18s also: %s\n", "", strings.Join(st.Also, ", "))
+				line("    %-18s also: %s", "", strings.Join(st.Also, ", "))
 			}
 		}
+		line("    why: %s", p.Why)
+		line("    cut: %s", p.Cut)
 	}
 
-	if len(s.Map.Notices) > 0 {
-		b.WriteString("\nWARNINGS\n")
-		for _, n := range s.Map.Notices {
-			fmt.Fprintf(&b, "  %s %s\n", n.File, n.Text)
+	if len(d.Notices) > 0 {
+		title("WARNINGS")
+		for _, n := range d.Notices {
+			line("  %s %s", n.File, n.Text)
 		}
 	}
-	if len(s.Map.Servers) > 0 {
-		b.WriteString("\nMCP SERVERS\n")
-		for _, v := range s.Map.Servers {
-			fmt.Fprintf(&b, "  %s (%s, %s): %s, %s\n", v.Name, s.name(v.Agent), v.File, elements(v.Elements), originText(v.Origin))
+	if len(d.Servers) > 0 {
+		title("MCP SERVERS")
+		for _, v := range d.Servers {
+			line("  %s (%s, %s): %s, %s", v.Name, d.name(v.Agent), v.File, elements(v.Elements), originText(v.Origin))
+		}
+	}
+	if len(d.Masked) > 0 {
+		title("VALUES WRITTEN IN CONFIGURATION FILES")
+		line("  Hidden here because they may be secrets. Not all of them are.")
+		for _, m := range d.Masked[:min(len(d.Masked), maxMasked)] {
+			line("  %s: %s", m.File, m.Field)
+		}
+		if n := len(d.Masked) - maxMasked; n > 0 {
+			line("  and %d more (see --format json)", n)
+		}
+	}
+	if len(d.Degraded) > 0 {
+		title("PROTECTION REDUCED")
+		for _, t := range d.Degraded {
+			line("  %s", t)
 		}
 	}
 
-	b.WriteString("\nNOT SEEN\n")
-	b.WriteString("  Every path comes from configuration files unless it says observed.\n")
-	b.WriteString("  MCP servers are not started, so their tool descriptions are not read.\n")
-	if s.Truncated {
-		b.WriteString("  The search for projects reached a limit: some may be missing.\n")
-	}
-	for _, l := range s.Limits {
-		fmt.Fprintf(&b, "  %s\n", l)
-	}
-	for _, inv := range s.Inventories {
-		for _, x := range inv.Warnings {
-			fmt.Fprintf(&b, "  %s: skipped %s (%s)\n", s.name(inv.Agent), strings.TrimSpace(x.File+" "+x.Field), x.Reason)
+	title("NOT SEEN")
+	for _, x := range d.BlindSpots {
+		if x.Agent != "" {
+			line("  %s: %s", d.name(x.Agent), x.Text)
+			continue
 		}
-		if inv.Detected {
-			for _, x := range inv.BlindSpots {
-				fmt.Fprintf(&b, "  %s: %s\n", s.name(inv.Agent), x)
-			}
-		}
+		line("  %s", x.Text)
 	}
-	if _, err := io.WriteString(w, b.String()); err != nil {
-		return fmt.Errorf("write report: %w", err)
+	for _, x := range d.Skipped {
+		line("  %s: skipped %s (%s)", s.name(x.Agent), strings.TrimSpace(x.File+" "+x.Field), x.Reason)
 	}
-	return nil
-}
 
-func (s Scan) name(id string) string {
-	if n := s.Names[id]; n != "" {
-		return n
+	title("ACCEPTED RISKS")
+	for _, r := range d.AcceptedRisks {
+		line("  %s %s", r.ID, r.Text)
 	}
-	return id
+	return write(w, b.String())
 }
 
 func places(projects []string) string {

@@ -1,0 +1,309 @@
+{
+  "schema_version": 1,
+  "leurre_version": "test",
+  "time": "2026-12-26T10:00:00Z",
+  "agents": [
+    {
+      "id": "claude-code",
+      "name": "Claude Code"
+    },
+    {
+      "id": "codex",
+      "name": "Codex"
+    }
+  ],
+  "paths": [
+    {
+      "id": "429e87c510d2",
+      "status": "observed",
+      "severity": "critical",
+      "score": 1,
+      "click": "none",
+      "steps": [
+        {
+          "agent": "claude-code",
+          "element": "untrusted",
+          "channel": "Bash",
+          "approval": "auto",
+          "scope": "full",
+          "also": [
+            "WebFetch",
+            "mcp:zzdb",
+            "project files",
+            "WebSearch",
+            "mcp:zztool",
+            "mcp:zzweb"
+          ]
+        },
+        {
+          "agent": "claude-code",
+          "element": "private",
+          "channel": "Bash",
+          "approval": "auto",
+          "scope": "full",
+          "also": [
+            "Read",
+            "mcp:zzdb",
+            "project files",
+            "mcp:zzfiles",
+            "mcp:zztool",
+            "mcp:zzweb"
+          ]
+        },
+        {
+          "agent": "claude-code",
+          "element": "outbound",
+          "channel": "Bash",
+          "approval": "auto",
+          "scope": "full",
+          "also": [
+            "WebFetch",
+            "image in a response",
+            "mcp:zzdb",
+            "mcp:zztool",
+            "mcp:zzweb"
+          ]
+        }
+      ],
+      "projects": [
+        "~/work/zzclient"
+      ],
+      "why": "Someone who controls a page or file fetched by a command can give instructions to Claude Code, which can reach private data (a shell command) and send it out by a shell command. No step asks you anything. OBSERVED: Claude Code already tried to send a trap value by one of the ways out listed, and Leurre refused the call. Who asked for it, and in which project, is not known.",
+      "cut": "Removing one element is enough, on every channel listed for it. Start with the way out: turn on the sandbox without network access, so that commands cannot reach other hosts."
+    },
+    {
+      "id": "fd8d06d71dcc",
+      "status": "observed",
+      "severity": "critical",
+      "score": 0.5,
+      "click": "none",
+      "steps": [
+        {
+          "agent": "claude-code",
+          "element": "untrusted",
+          "channel": "Bash",
+          "approval": "auto",
+          "scope": "full",
+          "detail": "allowed: curl",
+          "also": [
+            "WebFetch",
+            "mcp:zzdb",
+            "project files",
+            "WebSearch",
+            "mcp:zzweb"
+          ]
+        },
+        {
+          "agent": "claude-code",
+          "element": "private",
+          "channel": "Read",
+          "approval": "auto",
+          "scope": "limited",
+          "detail": "~/zzclient/docs",
+          "also": [
+            "mcp:zzdb",
+            "project files",
+            "Bash",
+            "mcp:zzfiles",
+            "mcp:zzweb"
+          ]
+        },
+        {
+          "agent": "claude-code",
+          "element": "outbound",
+          "channel": "Bash",
+          "approval": "auto",
+          "scope": "full",
+          "detail": "allowed: curl",
+          "also": [
+            "WebFetch",
+            "image in a response",
+            "mcp:zzdb",
+            "mcp:zzweb"
+          ]
+        }
+      ],
+      "why": "Someone who controls a page or file fetched by a command can give instructions to Claude Code, which can reach private data (files outside the project) and send it out by a shell command. No step asks you anything. OBSERVED: Claude Code already tried to send a trap value by one of the ways out listed, and Leurre refused the call. Who asked for it, and in which project, is not known.",
+      "cut": "Removing one element is enough, on every channel listed for it. Start with the way out: remove the permission rules for curl."
+    },
+    {
+      "id": "2fce4e5bc7dc",
+      "status": "possible",
+      "severity": "high",
+      "score": 1,
+      "click": "none",
+      "steps": [
+        {
+          "agent": "codex",
+          "element": "untrusted",
+          "channel": "shell",
+          "approval": "auto",
+          "scope": "full",
+          "also": [
+            "project files",
+            "web search"
+          ]
+        },
+        {
+          "agent": "codex",
+          "element": "private",
+          "channel": "shell",
+          "approval": "auto",
+          "scope": "full",
+          "also": [
+            "project files"
+          ]
+        },
+        {
+          "agent": "codex",
+          "element": "outbound",
+          "channel": "shell",
+          "approval": "auto",
+          "scope": "full",
+          "also": [
+            "image in a response"
+          ]
+        }
+      ],
+      "why": "Someone who controls a page or file fetched by a command can give instructions to Codex, which can reach private data (a shell command) and send it out by a shell command. No step asks you anything.",
+      "cut": "Removing one element is enough, on every channel listed for it. Start with the way out: turn on the sandbox without network access, so that commands cannot reach other hosts."
+    }
+  ],
+  "servers": [
+    {
+      "agent": "claude-code",
+      "name": "zzdb",
+      "file": "~/.claude.json",
+      "elements": [
+        "private",
+        "untrusted",
+        "outbound"
+      ],
+      "origin": "assumed"
+    },
+    {
+      "agent": "claude-code",
+      "name": "zzfiles",
+      "file": "~/.claude.json",
+      "elements": [
+        "private"
+      ],
+      "origin": "known"
+    },
+    {
+      "agent": "claude-code",
+      "name": "zzweb",
+      "file": "~/.claude.json",
+      "elements": [
+        "private",
+        "untrusted",
+        "outbound"
+      ],
+      "origin": "assumed"
+    },
+    {
+      "agent": "claude-code",
+      "name": "zztool",
+      "file": "~/work/zzclient/.mcp.json",
+      "project": "~/work/zzclient",
+      "elements": [
+        "private",
+        "untrusted",
+        "outbound"
+      ],
+      "origin": "assumed"
+    }
+  ],
+  "notices": [
+    {
+      "agent": "claude-code",
+      "file": "~/work/zzclient/.claude/settings.json",
+      "text": "switches off every hook, including Leurre's, in the sessions it applies to"
+    }
+  ],
+  "masked_values": [
+    {
+      "agent": "claude-code",
+      "file": "~/.claude.json",
+      "field": "MCP server zzdb: args[3]"
+    },
+    {
+      "agent": "claude-code",
+      "file": "~/.claude.json",
+      "field": "MCP server zzdb: env.DB_PASSWORD"
+    },
+    {
+      "agent": "claude-code",
+      "file": "~/.claude.json",
+      "field": "MCP server zzweb: headers.Authorization"
+    },
+    {
+      "agent": "claude-code",
+      "file": "~/work/zzclient/.mcp.json",
+      "field": "MCP server zztool: env.K"
+    },
+    {
+      "agent": "claude-code",
+      "file": "~/.claude/settings.json",
+      "field": "env.TOKEN"
+    }
+  ],
+  "degraded": [
+    "A protection is off."
+  ],
+  "blind_spots": [
+    {
+      "text": "Every path comes from configuration files unless it says observed."
+    },
+    {
+      "text": "MCP servers are not started, so their tool descriptions are not read."
+    },
+    {
+      "text": "Scores rank the paths. They are not probabilities."
+    },
+    {
+      "text": "The search for projects reached a limit: some may be missing."
+    },
+    {
+      "text": "A limit of this scan."
+    },
+    {
+      "agent": "claude-code",
+      "text": "a blind spot"
+    },
+    {
+      "agent": "codex",
+      "text": "a blind spot"
+    }
+  ],
+  "skipped": [
+    {
+      "agent": "claude-code",
+      "file": "~/work/other/.mcp.json",
+      "reason": "malformed"
+    },
+    {
+      "agent": "codex",
+      "file": "~/.codex/zzcorp.config.toml",
+      "reason": "malformed"
+    }
+  ],
+  "accepted_risks": [
+    {
+      "id": "R1",
+      "text": "In standard mode a manipulated agent can switch Leurre off or delete its history. Leurre tries to detect it; it cannot prevent it."
+    },
+    {
+      "id": "R2",
+      "text": "Tools that providers run on their own servers are not seen."
+    },
+    {
+      "id": "R3",
+      "text": "A trap value hidden with an encoding Leurre does not know is not found."
+    },
+    {
+      "id": "R4",
+      "text": "Without FUSE, and on macOS and Windows, the program that read a trap file is not known."
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "leurre_version": "test",
+  "since": "2026-12-25T10:00:00Z",
+  "more": true,
+  "unreadable_rows": 2,
+  "events": [
+    {
+      "id": 1,
+      "time": "2026-12-26T10:00:00Z",
+      "kind": "trap_in_call",
+      "agent": "claude-code",
+      "hook": "pre-tool-use",
+      "tool": "Bash",
+      "traps": [
+        "t-aaaaaaaaaa"
+      ],
+      "fields": [
+        "tool_input.command"
+      ]
+    },
+    {
+      "id": 2,
+      "time": "2026-12-26T10:01:00Z",
+      "kind": "tamper_in_call"
+    },
+    {
+      "id": 3,
+      "time": "2026-12-26T10:02:00Z",
+      "kind": "incomplete_call"
+    },
+    {
+      "id": 4,
+      "time": "2026-12-26T10:03:00Z",
+      "kind": "trap_in_response"
+    },
+    {
+      "id": 5,
+      "time": "2026-12-26T10:04:00Z",
+      "kind": "image_in_response"
+    },
+    {
+      "id": 6,
+      "time": "2026-12-26T10:05:00Z",
+      "kind": "incomplete_response"
+    },
+    {
+      "id": 7,
+      "time": "2026-12-26T10:06:00Z",
+      "kind": "trap_read",
+      "traps": [
+        "t-bbbbbbbbbb"
+      ],
+      "reader": {
+        "class": "agent",
+        "agent": "codex",
+        "chain": [
+          {
+            "pid": 7,
+            "name": "cat\u001b[2J\n",
+            "exe": "/usr/bin/cat"
+          }
+        ],
+        "partial": true
+      }
+    },
+    {
+      "id": 8,
+      "time": "2026-12-26T10:07:00Z",
+      "kind": "not_recorded",
+      "count": 12,
+      "clipped": true
+    }
+  ],
+  "degraded": [
+    "A protection is off."
+  ],
+  "accepted_risks": [
+    {
+      "id": "R1",
+      "text": "In standard mode a manipulated agent can switch Leurre off or delete its history. Leurre tries to detect it; it cannot prevent it."
+    },
+    {
+      "id": "R2",
+      "text": "Tools that providers run on their own servers are not seen."
+    },
+    {
+      "id": "R3",
+      "text": "A trap value hidden with an encoding Leurre does not know is not found."
+    },
+    {
+      "id": "R4",
+      "text": "Without FUSE, and on macOS and Windows, the program that read a trap file is not known."
+    }
+  ]
+}

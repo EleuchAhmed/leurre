@@ -60,6 +60,7 @@ func TestCheckCommand(t *testing.T) {
 		{"echo yes | leurre traps enable", true},
 		{"/usr/bin/leurre traps disable", true},
 		{"leurre scan | head", true},
+		{"leurre history", true},
 		{"leurre status", false},
 		{"systemctl --user disable leurre.service", true},
 		{"systemctl --user mask leurre", true},
