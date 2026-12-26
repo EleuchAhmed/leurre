@@ -36,6 +36,13 @@ func openStore(t *testing.T, dir string, key []byte) *Store {
 	return s
 }
 
+// readAll returns the rows that do not open as an error too.
+func readAll(t *testing.T, s *Store, since time.Time, limit int) ([]Event, error) {
+	t.Helper()
+	got, bad, err := s.Events(t.Context(), since, limit)
+	return got, errors.Join(append(bad, err)...)
+}
+
 func sample() []Event {
 	return []Event{
 		{At: t0, Kind: KindTrapInCall, Details: Details{
@@ -61,7 +68,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 	check := func(s *Store) {
 		t.Helper()
-		got, err := s.Events(t.Context(), time.Time{}, 10)
+		got, err := readAll(t, s, time.Time{}, 10)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -90,10 +97,10 @@ func TestRoundTrip(t *testing.T) {
 	}
 	s = openStore(t, dir, key1)
 	check(s)
-	if got, err := s.Events(t.Context(), t0.Add(time.Second), 10); err != nil || len(got) != 1 {
+	if got, err := readAll(t, s, t0.Add(time.Second), 10); err != nil || len(got) != 1 {
 		t.Errorf("since: %d events, %v", len(got), err)
 	}
-	if got, err := s.Events(t.Context(), time.Time{}, 1); err != nil || len(got) != 1 || got[0].ID != 2 {
+	if got, err := readAll(t, s, time.Time{}, 1); err != nil || len(got) != 1 || got[0].ID != 2 {
 		t.Errorf("limit: %+v, %v, want the most recent event", got, err)
 	}
 	if err := s.Add(t.Context(), Event{At: t0, Kind: KindTrapRead}, Event{At: t0, Kind: "bogus"}); !errors.Is(err, errKind) {
@@ -208,7 +215,7 @@ func TestTamperedRows(t *testing.T) {
 			if _, err := s.db.ExecContext(t.Context(), change); err != nil {
 				t.Fatal(err)
 			}
-			got, err := s.Events(t.Context(), time.Time{}, 10)
+			got, err := readAll(t, s, time.Time{}, 10)
 			if !errors.Is(err, ErrRow) || !strings.Contains(err.Error(), "table events, column details, row") {
 				t.Errorf("error %v, want %v with its place", err, ErrRow)
 			}
@@ -290,7 +297,7 @@ func TestReplace(t *testing.T) {
 				t.Fatalf("replaced %v, error %v", replaced, err)
 			}
 			defer func() { _ = s.Close() }()
-			if got, err := s.Events(t.Context(), time.Time{}, 10); err != nil || len(got) != 0 {
+			if got, err := readAll(t, s, time.Time{}, 10); err != nil || len(got) != 0 {
 				t.Errorf("new store: %d events, %v", len(got), err)
 			}
 			after, err := os.ReadFile(filepath.Join(dir, asidePrefix+FileName))
@@ -347,7 +354,7 @@ func TestMigrations(t *testing.T) {
 	if err := s.db.QueryRowContext(t.Context(), "SELECT count(*) FROM sqlite_schema WHERE name = 'half'").Scan(&half); err != nil || half != 0 {
 		t.Errorf("a failed migration left a table (%v)", err)
 	}
-	if got, err := s.Events(t.Context(), time.Time{}, 10); err != nil || len(got) != 2 || version(s) != len(next) {
+	if got, err := readAll(t, s, time.Time{}, 10); err != nil || len(got) != 2 || version(s) != len(next) {
 		t.Errorf("after the upgrade: %d events, version %d, %v", len(got), version(s), err)
 	}
 	if err := s.Close(); err != nil {
@@ -380,7 +387,7 @@ func TestPurge(t *testing.T) {
 	if err != nil || n != 8 {
 		t.Fatalf("purged %d, %v, want 8", n, err)
 	}
-	got, err := s.Events(t.Context(), time.Time{}, 100)
+	got, err := readAll(t, s, time.Time{}, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -398,7 +405,7 @@ func TestPurge(t *testing.T) {
 	if err := s.Add(t.Context(), Event{At: t0, Kind: KindTrapRead}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.Events(t.Context(), time.Time{}, 1); err != nil || got[0].ID != 13 {
+	if got, err := readAll(t, s, time.Time{}, 1); err != nil || got[0].ID != 13 {
 		t.Errorf("ID after a purge: %+v, %v", got, err)
 	}
 }
@@ -420,6 +427,68 @@ func TestBounded(t *testing.T) {
 	}
 	if sample()[0].Details.bounded().Clipped {
 		t.Error("a normal event is marked as clipped")
+	}
+}
+
+// TestReader: reading works beside the daemon and changes nothing.
+func TestReader(t *testing.T) {
+	t.Parallel()
+	dir := dataDir(t)
+	if _, err := OpenReader(t.Context(), dir, key1); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("no store: %v", err)
+	}
+	if _, err := os.Lstat(dir); err == nil {
+		t.Error("reading created the directory")
+	}
+	s := openStore(t, dir, key1)
+	if err := s.Add(t.Context(), sample()...); err != nil {
+		t.Fatal(err)
+	}
+	read := func() {
+		t.Helper()
+		r, err := OpenReader(t.Context(), dir, key1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = r.Close() }()
+		if got, err := readAll(t, r, time.Time{}, 10); err != nil || len(got) != 2 {
+			t.Errorf("%d events, %v", len(got), err)
+		}
+		if err := r.Add(t.Context(), sample()...); err == nil {
+			t.Error("a reader could write")
+		}
+	}
+	read()
+	if err := s.Add(t.Context(), Event{At: t0.Add(-time.Hour), Kind: KindTrapRead}); err != nil {
+		t.Errorf("the writer after a reader: %v", err)
+	}
+	if _, err := s.Purge(t.Context(), t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	read()
+	if _, err := OpenReader(t.Context(), dir, key2); !errors.Is(err, ErrUnreadable) {
+		t.Errorf("other key: %v", err)
+	}
+	for version, want := range map[string]error{"0": ErrOutdated, "99": ErrNewer} {
+		s = openStore(t, dir, key1)
+		_, err := s.db.ExecContext(t.Context(), "PRAGMA user_version = "+version)
+		if err := errors.Join(err, s.Close()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := OpenReader(t.Context(), dir, key1); !errors.Is(err, want) {
+			t.Errorf("version %s: %v, want %v", version, err, want)
+		}
+		db, err := sql.Open("sqlite", filepath.Join(dir, FileName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = db.ExecContext(t.Context(), "PRAGMA user_version = 1")
+		if err := errors.Join(err, db.Close()); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -476,7 +545,7 @@ func TestRecorder(t *testing.T) {
 	}
 	r.Missed(7)
 	runRecorder(t, r)()
-	got, err := s.Events(t.Context(), time.Time{}, 10*sent)
+	got, err := readAll(t, s, time.Time{}, 10*sent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -517,7 +586,7 @@ func TestRecorderFailure(t *testing.T) {
 	if !r.Healthy() {
 		t.Error("not healthy after a successful write")
 	}
-	got, err := s.Events(t.Context(), time.Time{}, 10)
+	got, err := readAll(t, s, time.Time{}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}

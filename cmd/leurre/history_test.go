@@ -38,8 +38,8 @@ func readHistory(t *testing.T, getenv func(string) string) []store.Event {
 		t.Fatal(err)
 	}
 	defer func() { _ = s.Close() }()
-	events, err := s.Events(t.Context(), time.Time{}, 1000)
-	if err != nil {
+	events, bad, err := s.Events(t.Context(), time.Time{}, 1000)
+	if err != nil || len(bad) > 0 {
 		t.Fatal(err)
 	}
 	return events

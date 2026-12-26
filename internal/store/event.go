@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -23,14 +24,13 @@ const (
 	KindNotRecorded Kind = "not_recorded"
 )
 
-func (k Kind) known() bool {
-	switch k {
-	case KindTrapInCall, KindTamperInCall, KindIncompleteCall, KindTrapInResponse,
-		KindImageInResponse, KindIncompleteResponse, KindTrapRead, KindNotRecorded:
-		return true
-	}
-	return false
+// Kinds lists every kind.
+var Kinds = []Kind{
+	KindTrapInCall, KindTamperInCall, KindIncompleteCall, KindTrapInResponse,
+	KindImageInResponse, KindIncompleteResponse, KindTrapRead, KindNotRecorded,
 }
+
+func (k Kind) known() bool { return slices.Contains(Kinds, k) }
 
 // Event is one line of the history.
 type Event struct {

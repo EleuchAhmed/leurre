@@ -165,6 +165,15 @@ type Observation struct {
 	Channel string
 }
 
+// ToolChannel returns the channel of a tool named as in a hook event.
+func ToolChannel(tool string) string {
+	if rest, ok := strings.CutPrefix(tool, "mcp__"); ok {
+		server, _, _ := strings.Cut(rest, "__")
+		return "mcp:" + server
+	}
+	return tool
+}
+
 // Notice is something that weakens the protection of an agent without being
 // a path.
 type Notice struct {
@@ -356,8 +365,11 @@ func (p *Path) judge(seen []Observation) {
 	default:
 		p.Severity = Low
 	}
+	// One agent only: what one agent sent does not prove that another one
+	// passed it on.
 	out := p.Steps[len(p.Steps)-1]
-	if slices.ContainsFunc(seen, func(o Observation) bool {
+	alone := !slices.ContainsFunc(p.Steps, func(s Step) bool { return s.Agent != out.Agent })
+	if alone && slices.ContainsFunc(seen, func(o Observation) bool {
 		return o.Agent == out.Agent && (o.Channel == out.Channel || slices.Contains(out.Also, o.Channel))
 	}) {
 		p.Status, p.Severity = Observed, Critical

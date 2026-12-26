@@ -55,6 +55,8 @@ var (
 	ErrNewer = errors.New("the store was written by a newer version of Leurre")
 	// ErrUnsafe: not a private regular file of this user.
 	ErrUnsafe = errors.New("the store file is unsafe")
+	// ErrOutdated: the daemon that owns the store has not upgraded it yet.
+	ErrOutdated = errors.New("the store was written by an older version of Leurre; restart the daemon")
 	// ErrRow: one encrypted cell does not open; it was changed or moved.
 	ErrRow = errors.New("encrypted cell does not open")
 )
@@ -99,6 +101,52 @@ func OpenOrReplace(ctx context.Context, dir string, key []byte) (s *Store, repla
 	}
 	s, err = Open(ctx, dir, key)
 	return s, err == nil, err
+}
+
+// OpenReader opens an existing store to read it, also while the daemon
+// writes. It never creates, upgrades or changes one. Without a store the
+// error is fs.ErrNotExist.
+func OpenReader(ctx context.Context, dir string, key []byte) (*Store, error) {
+	list, err := migrations(migrationFiles)
+	if err != nil {
+		return nil, err
+	}
+	sl, err := newSealer(key)
+	if err != nil {
+		return nil, err
+	}
+	path := filepath.Join(dir, FileName)
+	if err := checkFiles(path); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", dsn(path)+"&_query_only=1")
+	if err != nil {
+		return nil, fmt.Errorf("open store: %w", err)
+	}
+	db.SetMaxOpenConns(1)
+	s := &Store{db: db, sealer: sl, perKind: maxPerKind}
+	if err := s.checkReader(ctx, len(list)); err != nil {
+		return nil, errors.Join(err, db.Close())
+	}
+	return s, nil
+}
+
+func (s *Store) checkReader(ctx context.Context, known int) error {
+	var have int
+	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&have); err != nil {
+		return damaged("store version", err)
+	}
+	switch {
+	case have > known:
+		return ErrNewer
+	case have < known:
+		return ErrOutdated
+	}
+	found, err := s.hasKey(ctx)
+	if err == nil && !found {
+		err = fmt.Errorf("%w: its key check is missing", ErrUnreadable)
+	}
+	return err
 }
 
 func open(ctx context.Context, dir string, key []byte, list []string) (*Store, error) {
@@ -157,6 +205,10 @@ func prepareFile(path string) error {
 	if !errors.Is(err, fs.ErrExist) {
 		return fmt.Errorf("create store: %w", err)
 	}
+	return checkFiles(path)
+}
+
+func checkFiles(path string) error {
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		var st unix.Stat_t
 		err := unix.Lstat(path+suffix, &st)
@@ -264,16 +316,8 @@ func inTx(ctx context.Context, db *sql.DB, f func(*sql.Tx) error) error {
 // checkKey tells a changed master key at once, not at the first read. The
 // check value is written only while the store is empty.
 func (s *Store) checkKey(ctx context.Context) error {
-	var sealed []byte
-	err := s.db.QueryRowContext(ctx, "SELECT value FROM meta WHERE name = ?", keyCheckName).Scan(&sealed)
-	switch {
-	case err == nil:
-		if _, err := s.sealer.open(sealed, metaPlace(keyCheckName)); err != nil {
-			return fmt.Errorf("%w: it was encrypted with another key", ErrUnreadable)
-		}
-		return nil
-	case !errors.Is(err, sql.ErrNoRows):
-		return damaged("store key check", err)
+	if found, err := s.hasKey(ctx); found || err != nil {
+		return err
 	}
 	var used bool
 	if err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM events)").Scan(&used); err != nil {
@@ -282,13 +326,31 @@ func (s *Store) checkKey(ctx context.Context) error {
 	if used {
 		return fmt.Errorf("%w: its key check is missing", ErrUnreadable)
 	}
-	if sealed, err = s.sealer.seal([]byte(keyCheckName), metaPlace(keyCheckName)); err != nil {
+	sealed, err := s.sealer.seal([]byte(keyCheckName), metaPlace(keyCheckName))
+	if err != nil {
 		return err
 	}
 	if _, err := s.db.ExecContext(ctx, "INSERT INTO meta (name, value) VALUES (?, ?)", keyCheckName, sealed); err != nil {
 		return damaged("store key check", err)
 	}
 	return nil
+}
+
+// hasKey reports whether the check value exists; one that does not open is
+// an error.
+func (s *Store) hasKey(ctx context.Context) (bool, error) {
+	var sealed []byte
+	err := s.db.QueryRowContext(ctx, "SELECT value FROM meta WHERE name = ?", keyCheckName).Scan(&sealed)
+	switch {
+	case err == nil:
+		if _, err := s.sealer.open(sealed, metaPlace(keyCheckName)); err != nil {
+			return false, fmt.Errorf("%w: it was encrypted with another key", ErrUnreadable)
+		}
+		return true, nil
+	case errors.Is(err, sql.ErrNoRows):
+		return false, nil
+	}
+	return false, damaged("store key check", err)
 }
 
 // Close closes the database and folds its log into it.
@@ -340,15 +402,14 @@ func (s *Store) add(ctx context.Context, tx *sql.Tx, e Event) error {
 
 // Events returns the events since the given time, oldest first, at most
 // limit of them (the most recent ones). Rows that do not open are left out
-// and reported in err as ErrRow; the events returned are then still valid.
-func (s *Store) Events(ctx context.Context, since time.Time, limit int) (events []Event, err error) {
+// and named in bad (ErrRow).
+func (s *Store) Events(ctx context.Context, since time.Time, limit int) (events []Event, bad []error, err error) {
 	rows, err := s.db.QueryContext(ctx,
 		"SELECT id, at, kind, details FROM events WHERE at >= ? ORDER BY at DESC, id DESC LIMIT ?", since.UnixMilli(), max(limit, 0))
 	if err != nil {
-		return nil, damaged("read events", err)
+		return nil, nil, damaged("read events", err)
 	}
 	defer func() { _ = rows.Close() }()
-	var bad []error
 	for rows.Next() {
 		var (
 			e      Event
@@ -357,7 +418,7 @@ func (s *Store) Events(ctx context.Context, since time.Time, limit int) (events 
 			sealed []byte
 		)
 		if err := rows.Scan(&e.ID, &at, &kind, &sealed); err != nil {
-			return nil, damaged("read events", err)
+			return nil, nil, damaged("read events", err)
 		}
 		e.At, e.Kind = time.UnixMilli(at).UTC(), Kind(kind)
 		plain, err := s.sealer.open(sealed, eventPlace(e.ID, at, e.Kind))
@@ -371,10 +432,10 @@ func (s *Store) Events(ctx context.Context, since time.Time, limit int) (events 
 		events = append(events, e)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, damaged("read events", err)
+		return nil, nil, damaged("read events", err)
 	}
 	slices.Reverse(events)
-	return events, errors.Join(bad...)
+	return events, bad, nil
 }
 
 // Purge deletes the events before the given time, and the oldest ones of

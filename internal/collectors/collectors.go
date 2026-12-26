@@ -42,6 +42,9 @@ type Env struct {
 	FuseMounts []string
 	// SystemRoot is put before system paths, for tests.
 	SystemRoot string
+	// ProjectsOnly reads the given projects and none of the user's or the
+	// system's files, to check a repository. Home is then its directory.
+	ProjectsOnly bool
 }
 
 func (e Env) guard() guard {
@@ -189,7 +192,7 @@ func Collect(ctx context.Context, def definitions.Definition, env Env, projects 
 	}
 
 	for _, f := range def.Files {
-		if f.Base != definitions.BaseProject {
+		if f.Base != definitions.BaseProject && !env.ProjectsOnly {
 			c.file(ctx, f, "")
 		}
 	}

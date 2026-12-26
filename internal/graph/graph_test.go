@@ -276,14 +276,18 @@ func TestChain(t *testing.T) {
 	}
 }
 
+func chainBack() []collectors.Inventory {
+	a := claude(set(user, "permission_mode", "acceptEdits"))
+	a.Rules = []collectors.Rule{rule(user, "allow", "Read", "", ""), rule(user, "deny", "Bash", "", ""), rule(user, "deny", "WebFetch", "", ""), rule(user, "deny", "WebSearch", "", "")}
+	b := codex(collectors.Setting{Source: user, Name: "permission_profile", List: []string{"mine"}}, set(user, "profile_network", "true", "mine"))
+	return []collectors.Inventory{a, b}
+}
+
 // TestChainBack: Codex has the network but reads the project only; Claude
 // Code reads the whole home but has no way out. Neither is enough alone.
 func TestChainBack(t *testing.T) {
 	t.Parallel()
-	a := claude(set(user, "permission_mode", "acceptEdits"))
-	a.Rules = []collectors.Rule{rule(user, "allow", "Read", "", ""), rule(user, "deny", "Bash", "", ""), rule(user, "deny", "WebFetch", "", ""), rule(user, "deny", "WebSearch", "", "")}
-	b := codex(collectors.Setting{Source: user, Name: "permission_profile", List: []string{"mine"}}, set(user, "profile_network", "true", "mine"))
-	p := Build([]collectors.Inventory{a, b}, Classes{}, nil).Paths[0]
+	p := Build(chainBack(), Classes{}, nil).Paths[0]
 	var got []string
 	for _, s := range p.Steps {
 		got = append(got, s.Agent+"/"+string(s.Element))
@@ -308,6 +312,38 @@ func TestOnlyObservedIsCritical(t *testing.T) {
 	seen := Build(inv, Classes{}, []Observation{{"claude-code", "Bash"}}).Paths[0]
 	if seen.Severity != Critical || seen.Status != Observed || seen.ID != p.ID {
 		t.Errorf("observed: %+v", seen)
+	}
+}
+
+// TestObservedChain: what one agent sent does not prove a chain of agents.
+func TestObservedChain(t *testing.T) {
+	t.Parallel()
+	var seen []Observation
+	for _, p := range Build(chainBack(), Classes{}, nil).Paths {
+		out := p.Steps[len(p.Steps)-1]
+		seen = append(seen, Observation{out.Agent, out.Channel})
+	}
+	chains := 0
+	for _, p := range Build(chainBack(), Classes{}, seen).Paths {
+		alone := !slices.ContainsFunc(p.Steps, func(s Step) bool { return s.Agent != p.Steps[0].Agent })
+		if !alone {
+			chains++
+		}
+		if (p.Status == Observed) != alone {
+			t.Errorf("%s over agents %+v", p.Status, p.Steps)
+		}
+	}
+	if chains == 0 {
+		t.Error("no chain in the sample")
+	}
+}
+
+func TestToolChannel(t *testing.T) {
+	t.Parallel()
+	for tool, want := range map[string]string{"Bash": "Bash", "mcp__a_b__send": "mcp:a_b", "mcp__x": "mcp:x", "WebFetch": "WebFetch"} {
+		if got := ToolChannel(tool); got != want {
+			t.Errorf("%s: %s", tool, got)
+		}
 	}
 }
 
