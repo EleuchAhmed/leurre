@@ -90,7 +90,20 @@ type Status struct {
 	// TrapFiles is how the trap files are served, "" from a daemon that has
 	// none configured.
 	TrapFiles TrapFiles `json:"trap_files,omitempty"`
+	// History is whether events are recorded, "" from a daemon without a store.
+	History History `json:"history,omitempty"`
 }
+
+// History is the state of the event store (D31).
+type History string
+
+// History states.
+const (
+	HistoryOn     History = "on"
+	HistoryFailed History = "failed" // events are detected but not recorded
+)
+
+func (h History) valid() bool { return h == "" || h == HistoryOn || h == HistoryFailed }
 
 // TrapFiles is the state of the trap files (D28).
 type TrapFiles string
@@ -255,7 +268,7 @@ func DecodeResponse(line []byte) (Response, error) {
 	}
 	if st := resp.Status; st != nil {
 		if st.Version == "" || !validID(st.Version) || (st.PeerMode != PeerSameUID && st.PeerMode != PeerAllowList) ||
-			(st.KeyStorage != "" && st.KeyStorage != "keyring" && st.KeyStorage != "file") || st.Traps < 0 || !st.TrapFiles.valid() {
+			(st.KeyStorage != "" && st.KeyStorage != "keyring" && st.KeyStorage != "file") || st.Traps < 0 || !st.TrapFiles.valid() || !st.History.valid() {
 			return Response{}, fmt.Errorf("%w: invalid status", ErrMalformed)
 		}
 	}
@@ -312,7 +325,7 @@ var (
 	}
 	responseSchema = schema{
 		"v": nil, "id": nil, "ok": nil,
-		"status":  {"protocol": nil, "version": nil, "pid": nil, "started_at": nil, "uptime_s": nil, "peer_mode": nil, "key_storage": nil, "traps": nil, "trap_files": nil},
+		"status":  {"protocol": nil, "version": nil, "pid": nil, "started_at": nil, "uptime_s": nil, "peer_mode": nil, "key_storage": nil, "traps": nil, "trap_files": nil, "history": nil},
 		"verdict": {"decision": nil, "reason": nil, "alerts": {"severity": nil, "kind": nil}},
 		"error":   {"code": nil, "msg": nil},
 	}

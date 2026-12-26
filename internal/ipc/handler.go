@@ -22,6 +22,7 @@ type BaseHandler struct {
 	KeyStorage string
 	Traps      int
 	TrapFiles  func(context.Context) TrapFiles // nil: not reported
+	History    func() History                  // nil: not reported
 }
 
 // Handle implements Handler.
@@ -38,6 +39,10 @@ func (h *BaseHandler) Handle(ctx context.Context, req Request) Response {
 		if h.TrapFiles != nil {
 			files = h.TrapFiles(ctx)
 		}
+		var history History
+		if h.History != nil {
+			history = h.History()
+		}
 		return Response{OK: true, Status: &Status{
 			Protocol:      Version,
 			Version:       h.Version,
@@ -48,6 +53,7 @@ func (h *BaseHandler) Handle(ctx context.Context, req Request) Response {
 			KeyStorage:    h.KeyStorage,
 			Traps:         h.Traps,
 			TrapFiles:     files,
+			History:       history,
 		}}
 	case TypeCheck:
 		if h.Checker == nil || req.Check == nil {

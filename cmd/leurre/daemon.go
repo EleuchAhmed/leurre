@@ -18,6 +18,7 @@ import (
 	"github.com/EleuchAhmed/leurre/internal/ipc"
 	"github.com/EleuchAhmed/leurre/internal/keys"
 	"github.com/EleuchAhmed/leurre/internal/match"
+	"github.com/EleuchAhmed/leurre/internal/store"
 	"github.com/EleuchAhmed/leurre/internal/traps"
 	"github.com/EleuchAhmed/leurre/internal/traps/trapfs"
 )
@@ -25,8 +26,11 @@ import (
 // statusTimeout bounds `leurre status`; it is not on the hook path.
 const statusTimeout = 2 * time.Second
 
+const maxRetentionDays = 3650
+
 func newDaemonCmd(getenv func(string) string) *cobra.Command {
 	var allow []uint
+	var retentionDays uint
 	cmd := &cobra.Command{
 		Use:   "daemon",
 		Short: "Run the Leurre user daemon",
@@ -36,11 +40,18 @@ func newDaemonCmd(getenv func(string) string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runDaemon(cmd.Context(), daemonConfig{getenv: getenv, allow: uids, logOut: cmd.ErrOrStderr()})
+			if retentionDays < 1 || retentionDays > maxRetentionDays {
+				return fmt.Errorf("--retention-days %d: must be between 1 and %d", retentionDays, maxRetentionDays)
+			}
+			return runDaemon(cmd.Context(), daemonConfig{
+				getenv: getenv, allow: uids, logOut: cmd.ErrOrStderr(),
+				retention: time.Duration(retentionDays) * 24 * time.Hour, //nolint:gosec // bounded above
+			})
 		},
 	}
 	cmd.Flags().UintSliceVar(&allow, "allow-uid", nil,
 		"also accept clients with this UID (hardened mode, the daemon runs as another user); repeatable")
+	cmd.Flags().UintVar(&retentionDays, "retention-days", uint(store.DefaultRetention/(24*time.Hour)), "delete recorded events after this many days")
 	return cmd
 }
 
@@ -64,6 +75,8 @@ type daemonConfig struct {
 	traps   []match.Trap    // with keys: skip the master key and registry
 	keys    match.KeySource // with traps
 	keyring keys.Keyring    // nil: the system keyring
+
+	retention time.Duration // of recorded events; 0: the default
 }
 
 // systemKeyring is the keyring the daemon uses. Tests replace it in
@@ -76,6 +89,9 @@ type loadedTraps struct {
 	values  []match.Trap
 	storage keys.Storage
 	files   *trapfs.Config // nil when a test injected the traps
+
+	storeKey []byte // nil when a test injected the traps: no history
+	dataDir  string
 }
 
 // loadTraps returns the fingerprint key source, the trap values, the key
@@ -108,6 +124,10 @@ func loadTraps(ctx context.Context, cfg daemonConfig, logger *slog.Logger) (load
 	if setup.Created {
 		logger.InfoContext(ctx, "daemon: created new trap values", "traps", len(setup.Registry.Traps))
 	}
+	storeKey, err := master.Subkey(keys.LabelStore)
+	if err != nil {
+		return loadedTraps{}, fmt.Errorf("daemon: %w", err)
+	}
 	mount, err := ipc.ResolveMountPaths(cfg.getenv)
 	if err != nil {
 		return loadedTraps{}, fmt.Errorf("daemon: %w", err)
@@ -116,6 +136,10 @@ func loadTraps(ctx context.Context, cfg daemonConfig, logger *slog.Logger) (load
 		keys:    keys.KeySource{Master: master, Label: keys.LabelFingerprint},
 		values:  setup.Match,
 		storage: master.Storage(),
+
+		storeKey: storeKey,
+		dataDir:  dataDir,
+
 		files: &trapfs.Config{
 			Home: filepath.Clean(home), Socket: mount.Socket, Key: setup.ValueKey, Registry: setup.Registry, Logger: logger,
 		},
@@ -198,6 +222,12 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 	for _, what := range skipped {
 		logger.WarnContext(ctx, "daemon: anti-tampering does not cover "+what)
 	}
+	// Stopped after the traps and the server, which feed it.
+	hist := startHistory(ctx, loaded, cfg.retention, logger)
+	defer hist.stop()
+	if loaded.files != nil {
+		loaded.files.Record, loaded.files.Missed = hist.trapRead, hist.missed
+	}
 	trapState, stopTraps := startTrapFiles(ctx, loaded.files)
 	defer stopTraps()
 	srv := &ipc.Server{
@@ -209,10 +239,12 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 			KeyStorage: string(loaded.storage),
 			Traps:      trapCount,
 			TrapFiles:  trapState,
+			History:    hist.state,
 			Checker: &intercept.Analyzer{
 				Traps:  set,
 				Tamper: intercept.TamperConfig{DaemonPID: os.Getpid(), Home: getenv("HOME"), RuntimeDir: paths.Dir, Protected: protected},
 				Logger: logger,
+				Record: hist.finding,
 			},
 		},
 		Policy: policy,
@@ -331,9 +363,9 @@ func runStatus(ctx context.Context, getenv func(string) string, out io.Writer) e
 	// DecodeResponse has already restricted these fields to plain text.
 	s := resp.Status
 	_, err = fmt.Fprintf(out,
-		"daemon:   running\nversion:  %s\nprotocol: %d\npid:      %d\nstarted:  %s\nuptime:   %s\npeers:    %s\nsocket:   %s\ntraps:    %d\nfiles:    %s\nkey:      %s\n",
+		"daemon:   running\nversion:  %s\nprotocol: %d\npid:      %d\nstarted:  %s\nuptime:   %s\npeers:    %s\nsocket:   %s\ntraps:    %d\nfiles:    %s\nhistory:  %s\nkey:      %s\n",
 		s.Version, s.Protocol, s.PID, s.StartedAt.Format(time.RFC3339),
-		time.Duration(s.UptimeSeconds)*time.Second, s.PeerMode, paths.Socket, s.Traps, trapFilesText(s.TrapFiles), keyStorageText(s.KeyStorage))
+		time.Duration(s.UptimeSeconds)*time.Second, s.PeerMode, paths.Socket, s.Traps, trapFilesText(s.TrapFiles), historyText(s.History), keyStorageText(s.KeyStorage))
 	if err != nil {
 		return fmt.Errorf("status: %w", err)
 	}

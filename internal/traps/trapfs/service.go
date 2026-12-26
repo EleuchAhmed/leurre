@@ -32,6 +32,11 @@ type Config struct {
 	Registry traps.Registry
 	Logger   *slog.Logger
 	NoFuse   bool // tests: force the degraded mode
+	// Record, if set, receives each read that is logged, and Missed the
+	// number of reads over the log's limit. Neither may block: the reader
+	// is waiting.
+	Record func(Event)
+	Missed func(int)
 }
 
 // Service serves the trap files until Stop.
@@ -183,9 +188,15 @@ func (s *Service) report(e Event) {
 	}
 	if s.inSecond++; s.inSecond > maxEventsPerSec {
 		s.suppressed++
+		if s.cfg.Missed != nil {
+			s.cfg.Missed(1)
+		}
 		return
 	}
 	s.cfg.Logger.Info("traps: trap file read", "trap", e.Trap, "kind", e.Kind, "reader", e.Reader)
+	if s.cfg.Record != nil {
+		s.cfg.Record(e)
+	}
 }
 
 // Stop removes the mount or the regular files. The decoy directory stays.

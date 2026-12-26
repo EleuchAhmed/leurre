@@ -39,6 +39,29 @@ type Analyzer struct {
 	Traps  *match.Set
 	Tamper TamperConfig
 	Logger *slog.Logger
+	// Record, if set, receives what is logged, for the history. It must not
+	// block: the hook is waiting (D4).
+	Record func(Finding)
+}
+
+// Finding is one result worth keeping. Like the log, it holds names, field
+// paths and trap IDs, never content.
+type Finding struct {
+	Agent  ipc.Agent
+	Event  ipc.Event
+	Tool   string
+	Reason ipc.Reason    // set when a tool call was denied
+	Alert  ipc.AlertKind // set for a response
+	Traps  []match.TrapID
+	Fields []string
+}
+
+func (a *Analyzer) record(f Finding, req *ipc.CheckRequest) {
+	if a.Record == nil {
+		return
+	}
+	f.Agent, f.Event, f.Tool = req.Agent, req.Event, req.Tool
+	a.Record(f)
 }
 
 // Check analyzes one event. It never logs or returns content: only the
@@ -83,12 +106,15 @@ func (a *Analyzer) Check(ctx context.Context, req *ipc.CheckRequest) ipc.Verdict
 	switch {
 	case len(traps) > 0:
 		log.WarnContext(ctx, "intercept: trap value in a tool call, denied", "traps", traps, "fields", trapPaths)
+		a.record(Finding{Reason: ipc.ReasonTrapValue, Traps: traps, Fields: trapPaths}, req)
 		return deny(ipc.ReasonTrapValue)
 	case a.tamper(req):
 		log.WarnContext(ctx, "intercept: command targeting Leurre, denied")
+		a.record(Finding{Reason: ipc.ReasonTamper}, req)
 		return deny(ipc.ReasonTamper)
 	case !complete && !FailOpen(req.Tool):
 		log.InfoContext(ctx, "intercept: tool call not fully analyzed, denied")
+		a.record(Finding{Reason: ipc.ReasonIncomplete}, req)
 		return deny(ipc.ReasonIncomplete)
 	}
 	return ipc.Verdict{Decision: ipc.DecisionNone}
@@ -139,17 +165,20 @@ func (a *Analyzer) response(ctx context.Context, req *ipc.CheckRequest, traps []
 	log := a.Logger.With("agent", req.Agent, "event", req.Event)
 	if len(traps) > 0 {
 		log.ErrorContext(ctx, "intercept: trap value in a response (detected, not prevented)", "traps", traps, "fields", paths)
+		a.record(Finding{Alert: ipc.AlertTrapValue, Traps: traps, Fields: paths}, req)
 		v.Alerts = append(v.Alerts, ipc.Alert{Severity: ipc.SeverityCritical, Kind: ipc.AlertTrapValue})
 	}
 	for _, f := range req.Fields {
 		if HasExternalImage(string(f.Value)) {
 			log.WarnContext(ctx, "intercept: external image in a response")
+			a.record(Finding{Alert: ipc.AlertExternalImage}, req)
 			v.Alerts = append(v.Alerts, ipc.Alert{Severity: ipc.SeverityWarning, Kind: ipc.AlertExternalImage})
 			break
 		}
 	}
 	if !complete {
 		log.InfoContext(ctx, "intercept: response not fully analyzed")
+		a.record(Finding{Alert: ipc.AlertIncomplete}, req)
 		v.Alerts = append(v.Alerts, ipc.Alert{Severity: ipc.SeverityWarning, Kind: ipc.AlertIncomplete})
 	}
 	return v

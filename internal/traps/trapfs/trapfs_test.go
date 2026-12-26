@@ -356,7 +356,12 @@ func TestUserFilesKept(t *testing.T) {
 func TestEventLogBounded(t *testing.T) {
 	t.Parallel()
 	logs := &syncBuffer{}
-	s := &Service{cfg: Config{Logger: slog.New(slog.NewTextHandler(logs, nil))}}
+	recorded, missed := 0, 0
+	s := &Service{cfg: Config{
+		Logger: slog.New(slog.NewTextHandler(logs, nil)),
+		Record: func(Event) { recorded++ },
+		Missed: func(n int) { missed += n },
+	}}
 	at := time.Unix(1000, 0)
 	for range 500 {
 		s.report(Event{Time: at})
@@ -367,6 +372,9 @@ func TestEventLogBounded(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "suppressed=480") {
 		t.Error("suppressed reads are not reported")
+	}
+	if recorded != maxEventsPerSec+1 || missed != 480 {
+		t.Errorf("%d recorded and %d missed, want %d and 480", recorded, missed, maxEventsPerSec+1)
 	}
 }
 

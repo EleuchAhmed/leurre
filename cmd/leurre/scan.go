@@ -88,7 +88,8 @@ func scan(ctx context.Context, getenv func(string) string, systemRoot string) (r
 		}
 		s.Inventories = append(s.Inventories, inv)
 	}
-	// No sensor result is stored yet (M8): every path stays "possible".
+	// The recorded events are not linked to paths yet (M9): every path
+	// stays "possible".
 	s.Map = graph.Build(s.Inventories, classes, nil)
 	return s, nil
 }
