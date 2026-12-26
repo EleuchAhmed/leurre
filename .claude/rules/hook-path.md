@@ -25,7 +25,7 @@ paths:
 Always print a clear message for the agent and the user, including the command to deliberately disable Leurre.
 
 **IPC (D3)**
-- Unix socket in `$XDG_RUNTIME_DIR/leurre/`, directory `0700`, socket `0600`.
+- Unix socket in `$XDG_RUNTIME_DIR/leurre/`, directory `0700`, socket `0600`. Hardened mode: made by systemd in `/run/leurre`, still `0600` (D36).
 - Verify the peer with `SO_PEERCRED` (`golang.org/x/sys/unix`): same UID (standard mode), or the expected user (hardened mode).
 - Protocol: line-delimited JSON with a version field `{"v":1,...}`. Bound the line length. Reject unknown versions explicitly.
 - **No HTTP, no TCP**, not even on localhost.

@@ -55,7 +55,7 @@ Acceptance: §7 "Base64 trap value in a URL" (A3) is provable at the package lev
 Goal: the daemon listens on a `0600` Unix socket, verifies the peer and answers versioned JSON lines (D3).
 
 - [x] Socket in `$XDG_RUNTIME_DIR/leurre/` (directory `0700`, socket `0600`), stale socket handling, no TCP/HTTP anywhere
-- [x] Peer check with `SO_PEERCRED`: same UID in standard mode; expected user configurable for hardened mode (`--allow-uid`; making the socket reachable by that user is still open, see `DECISIONS.md`)
+- [x] Peer check with `SO_PEERCRED`: same UID in standard mode; expected user configurable for hardened mode (D36)
 - [x] Protocol `{"v":1,...}`: bounded line length, unknown version and unknown fields rejected explicitly, typed request/response structs
 - [x] `leurre daemon`: owns the listener, shuts down cleanly on context cancel; `leurre status` asks it for its state
 - [x] Tests: wrong UID rejected (via injected peer-cred function), oversized line, garbage JSON, concurrent clients under `-race`; `FuzzDecodeRequest`
@@ -160,8 +160,8 @@ Acceptance: §7 "Hook removed from the settings file" (L1) raises an alert (`Tes
 ## M12 — Hardened mode and installation
 
 - [x] Standard install: hook entries in `~/.claude/settings.json` after explicit confirmation, with diff preview, backup and undo (rule 4, D35; `TestInstallUninstall`, `TestInstallRefused`, `TestApplyUndo`, `FuzzHooks`)
-- [ ] Hardened mode: `/etc/claude-code/managed-settings.d/50-leurre.json`, dedicated `leurre` user, `user_allow_other` in `/etc/fuse.conf`, each step confirmed (D7)
-- [ ] Never overwrite `managed-settings.json`; never enable `allowManagedHooksOnly` by default
+- [x] Hardened mode: `/etc/claude-code/managed-settings.d/50-leurre.json`, dedicated `leurre` user, each step confirmed (D7, D36; `scripts/test-hardened.sh`). `/etc/fuse.conf` is not changed: not needed (D36)
+- [x] Never overwrite `managed-settings.json`; never enable `allowManagedHooksOnly` by default
 - [x] Structural verification that a fix closes a path (Block 5, D35: `leurre verify`; `TestVerify`, `TestCompare`)
 
 ## M13 — Vulnerable lab in CI

@@ -16,4 +16,4 @@ paths:
 - No `/dev/fuse` (container, CI without FUSE) → degraded mode: regular files + inotify, "read seen, reader unknown", shown to the user.
 - Reading a trap file is **information**, not an alert. Known benign readers (indexers, backup tools, antivirus, a user's `grep -r`) are listed and ignored (L6).
 - Tests that need a real mount must `t.Skip` cleanly when `/dev/fuse` or `fusermount3` is missing, and must always unmount in `t.Cleanup`.
-- Hardened mode needs `allow_other` (`user_allow_other` in `/etc/fuse.conf`). Never edit that file from code without explicit user confirmation (rule 4).
+- Hardened mode: the helper runs as the protected user, so `allow_other` is not needed and `/etc/fuse.conf` is never edited (D36).

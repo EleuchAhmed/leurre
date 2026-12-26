@@ -675,6 +675,43 @@ Any new dependency must be justified in an entry in this file.
 
 ---
 
+## D36 — Hardened mode
+
+**Context.** D7 decided a daemon under its own user and a hook in the managed settings. It left open how the user's hook reaches that daemon (D24), how the daemon reads the user's configuration, and how traps are mounted. This entry completes D7, and replaces its consequence about `allow_other` and the `--allow-uid` option of D24.
+
+**Decision.** The user chose one system daemon that can read every file, over two daemons (December 26, 2026).
+- **`sudo leurre install --hardened`** protects one user of the machine, in two confirmed steps as in D35: services, then the hook. `sudo leurre uninstall` removes both. The journal and backups are in `/etc/leurre`.
+- **Description.** `/etc/leurre/system.json` (UID, GID, home). It counts only if it and its directory belong to root and nobody else can write them. No environment variable or option turns the mode on or off. With it, Leurre's directories are `/run/leurre`, `/var/lib/leurre` and `/etc/leurre` for the protected user, root and the daemon.
+- **Socket.** systemd makes it (socket activation): mode `0600`, owned by the protected user, in `/run/leurre`, which belongs to root. Rule 3 holds, and the user can use the socket but not replace it. The kernel reports root as the server, since systemd listened first: the hook requires that. The daemon accepts the protected user and root.
+- **Daemon.** System user `leurre`, one capability, `CAP_DAC_READ_SEARCH` (read any file). No network (`PrivateNetwork`, `AF_UNIX` only), read-only file system except `/var/lib/leurre`, no device, system call filter.
+- **Limit on reading.** An agent can put a link to a file of root where the daemon looks. Only files that belong to the protected user, or that everyone can read, are opened.
+- **Self-check.** The daemon cannot open the user's socket, so the watchdog tests a private connection through the same code, and the socket's inode.
+- **Hook.** `managed-settings.d/50-leurre.json`, with `--system`. For the other users of the machine this hook does nothing. Without the description it refuses. The installation is refused if another managed file has `disableAllHooks`.
+- **Mount helper.** It runs as the protected user, on a socket that only the daemon can use, and also makes and deletes the decoy directory. So nothing of Leurre runs as root, and neither `allow_other` nor `/etc/fuse.conf` is needed. No degraded mode: the daemon cannot write in the home directory.
+- **Commands.** `sudo leurre history|guard|traps|scan|verify` run again as `leurre`: root never parses content that an agent can write. Without sudo, `history`, `guard` and `traps` refuse.
+- **Alerts.** A system user cannot show notifications. The status answer counts the alerts by kind, and `leurre watch`, in the user's session, shows the new ones.
+- **The binary** must belong to root, in directories that only root can write. It is not copied.
+
+**Reasons.** Everything that switches Leurre off then needs root. systemd already runs as root: using it to make the sockets avoids a root process of our own.
+
+**Rejected alternatives.**
+- Two daemons (one for the hook, one for the files): the user's half could still be stopped.
+- A socket open to everyone (`0666`) with only the peer check: against rule 3.
+- A mount helper as root, so that the user cannot unmount the traps: a permanent root process, for traps whose loss is detected anyway.
+- `CAP_SYS_PTRACE`, to read the executable of every reader: it also gives control over every process.
+
+**Consequences.**
+- A flaw in the daemon would give read access to every file. It has no network, and its parsers are fuzzed.
+- The protected user can still unmount the trap files or stop the helper and `leurre watch`: detected and recorded, not prevented. The hook and trap values are not affected.
+- The executable of a reader is not visible: a backup program is shown as "other", not as known. Agents are recognized by name and arguments.
+- An agent that can use `sudo` without a password can undo all of it.
+- Settings delivered by a company's server take precedence over local managed files. `leurre status` shows the last call of the hook, the only proof that it runs.
+- `CLAUDE_CONFIG_DIR` set in the user's shell is unknown to the daemon: that directory is not watched.
+- Linux with systemd only; one protected user.
+- `scripts/test-hardened.sh` runs it all in a container with two users (CI job `hardened`).
+
+---
+
 ## Verifications performed (December 18, 2026; Claude Code hooks: December 21, 2026)
 
 | Point | Result | Effect |
@@ -698,6 +735,10 @@ Any new dependency must be justified in an entry in this file.
 | Claude Code `disableAllHooks` across files | ✅ **Real test** (Claude Code 2.1.353, `claude -p`, throwaway `CLAUDE_CONFIG_DIR`, Dec 21, 2026): a `PreToolUse` hook in the user `settings.json` stops running when the project `.claude/settings.json` **or** `.claude/settings.local.json` sets `disableAllHooks: true`; it runs with `false` (control). No trust prompt in `-p` mode: the project file alone is enough | D25 rule confirmed: `disableAllHooks` is refused in every settings file (L12) |
 | Claude Code `Edit` quote matching | ✅ **Real test** (same setup): an `old_string` with straight quotes (0x22) matched a file with curly quotes, and the new text was written with curly quotes. `Edit` matching is looser than bytes | D25 rule confirmed: on a settings file with Leurre entries, an edit that cannot be reproduced byte for byte is refused |
 | `fusermount3` under systemd hardening | ✅ **Real test** (systemd 259, WSL2 kernel 6.6, Dec 23, 2026): a user unit with any one of the seven options listed in D27 cannot mount; with `UMask` alone it can. Repeated by `TestHardenedDaemon` | Separate mount helper (D27) |
+| `disableAllHooks` and managed hooks | ✅ **Real test** (Claude Code 2.1.358, container, local mock of the API, Dec 26, 2026): in a project, local or user file it does not stop a hook of `managed-settings.d`; in another managed file it does. A managed file that the user cannot read is not applied (Claude Code prints a warning) | Hook in the managed settings; other managed files checked (D36) |
+| Hardened mode with the real Claude Code | ✅ **Real test** (same setup, `disableAllHooks` in the user and project files): a harmless command runs; one with a trap value, one against Leurre, and any command without the daemon are blocked | D36 |
+| systemd socket of another user | ✅ **Real test** (systemd 257, Dec 26, 2026): numeric `SocketUser=` accepted; the user cannot delete the socket; `SO_PEERCRED` gives root as the server | D36 |
+| `PrivateNetwork=` without the privilege | ⚠️ systemd 257 logs a line and starts the service anyway (container). `RestrictAddressFamilies=` still applies | Both are set (D36) |
 | FUSE connection after the daemon's death | ✅ **Real test** (same setup): after `SIGKILL`, a reader blocked in `read` was released within 0.5 s with "Transport endpoint is not connected"; the dead mount stays until unmounted. Writing to `/sys/fs/fuse/connections/<n>/abort` works without root | No supervisor needed for a crash (D27, L13) |
 | go-fuse on an inherited connection | ✅ `/dev/fd/N` mountpoint documented and tested upstream (v2.12.1); go-fuse cannot unmount it itself | Unmount through the helper (D27) |
 | FUSE direct I/O and `splice` | ⚠️ **Real test** (kernel 6.6 WSL2, uutils `cat` 0.10, Dec 23, 2026): with `FOPEN_DIRECT_IO`, in 37 of 48 stress runs (5 rounds of 3 reads, some concurrent), at least one `cat` got the full content without a `READ` reaching the daemon; none missed in 72 runs once opens were reported. The page cache through `splice` is the likely path, not traced | Report opens (D28, `TestCachedReadersSeen`) |
@@ -712,9 +753,9 @@ Any new dependency must be justified in an entry in this file.
 ## Still open
 
 - [ ] Codex: check the definition against a real installation (files written by `codex mcp add`, `.codex/` in a trusted project).
-- [ ] Claude Code: does `disableAllHooks` in a project or user settings file also switch off **managed** hooks (hardened mode, D7, L19)? The settings reference says "Only managed settings can disable managed hooks" (read on December 24, 2026). Test with a real session before M12.
+- [x] Claude Code: does `disableAllHooks` in a project or user settings file also switch off **managed** hooks (hardened mode, D7, L19)? The settings reference says "Only managed settings can disable managed hooks" (read on December 24, 2026). Test with a real session before M12. **Done December 26, 2026: it does not (D36).**
 - [ ] Verify with a real test that a temporary `HOME` + `CLAUDE_CONFIG_DIR` fully isolate a drill (no real file loaded).
 - [ ] On Windows, verify the precedence of user registry policies (HKCU) versus `managed-settings.json` in hardened mode.
 - [ ] Check the vendors' terms of use for automated drills.
 - [ ] With a real Claude Code (temporary config directory): one `PreToolUse` per call for parallel calls; MCP `tool_input` equals the tool arguments; `deny` is enforced for Bash, MCP and ExitPlanMode; `onFailure: block` on timeout (proposed tests in D25's verification, lab M13).
-- [ ] Hardened mode (D7) runs the daemon as a dedicated `leurre` user, but D3/D24 put the socket in that user's `$XDG_RUNTIME_DIR` with mode `0600`: the agent user's hook cannot reach it. Choose a socket location and access rule for hardened mode (for example `/run/leurre/` with a dedicated group, still checked with `SO_PEERCRED`) before M12, in a new decision.
+- [x] Hardened mode (D7) runs the daemon as a dedicated `leurre` user, but D3/D24 put the socket in that user's `$XDG_RUNTIME_DIR` with mode `0600`: the agent user's hook cannot reach it. Choose a socket location and access rule for hardened mode (for example `/run/leurre/` with a dedicated group, still checked with `SO_PEERCRED`) before M12, in a new decision. **Decided in D36.**
