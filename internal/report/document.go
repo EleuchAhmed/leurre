@@ -185,6 +185,9 @@ func (d Document) name(id string) string {
 	return id
 }
 
+// Plain is plain for the commands that print names themselves.
+func Plain(s string) string { return plain(s) }
+
 // plain makes a text from outside safe to print: no line break, no terminal
 // escape, no invisible or direction-changing character.
 func plain(s string) string {

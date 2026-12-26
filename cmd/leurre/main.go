@@ -60,6 +60,9 @@ func newRootCmd(getenv func(string) string) *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.AddCommand(
+		newInstallCmd(getenv),
+		newUninstallCmd(getenv),
+		newVerifyCmd(getenv),
 		newDaemonCmd(getenv),
 		newMountHelperCmd(getenv),
 		newHookCmd(getenv),

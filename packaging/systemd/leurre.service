@@ -1,5 +1,5 @@
 # Leurre user daemon (systemd --user unit, D3/D24).
-# Installed by `leurre` itself in M12, after explicit confirmation (rule 4).
+# Installed by `leurre install`, after explicit confirmation (rule 4, D35).
 # Manual use: copy to ~/.config/systemd/user/ and run
 #   systemctl --user daemon-reload && systemctl --user enable --now leurre
 # Adjust ExecStart if the binary is not in /usr/bin.

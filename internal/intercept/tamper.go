@@ -190,8 +190,8 @@ func CheckCommand(cmd string, cfg TamperConfig) bool {
 			// the trap files are and turns them off (A9, L1); `leurre scan`
 			// prints the leak paths, which is an attack plan (B3, L25), and
 			// `leurre history` what was detected (L2); `leurre guard`
-			// accepts a removed hook as normal (L1).
-			if name == "leurre" && i+1 < len(seg) && slices.Contains([]string{"hook", "traps", "mount-helper", "scan", "history", "guard", "watch"}, seg[i+1]) {
+			// accepts a removed hook as normal, and `uninstall` removes it (L1).
+			if name == "leurre" && i+1 < len(seg) && slices.Contains([]string{"hook", "traps", "mount-helper", "scan", "history", "guard", "watch", "install", "uninstall", "verify"}, seg[i+1]) {
 				return true
 			}
 		}

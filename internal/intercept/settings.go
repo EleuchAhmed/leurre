@@ -92,7 +92,7 @@ func leurreEntries(data []byte) (map[string]int, error) {
 				if !ok {
 					return nil, bad
 				}
-				if !isLeurreEntry(h) {
+				if !IsLeurreEntry(h) {
 					continue
 				}
 				fp, err := json.Marshal([]any{event, m["matcher"], h}) // map keys sorted: canonical
@@ -106,8 +106,8 @@ func leurreEntries(data []byte) (map[string]int, error) {
 	return out, nil
 }
 
-// isLeurreEntry reports whether a hook object runs `leurre hook ...`.
-func isLeurreEntry(h map[string]any) bool {
+// IsLeurreEntry reports whether a hook object runs `leurre hook ...`.
+func IsLeurreEntry(h map[string]any) bool {
 	if t, _ := h["type"].(string); t != "command" {
 		return false
 	}

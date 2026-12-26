@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -286,6 +285,16 @@ func acceptGuard(ctx context.Context, getenv func(string) string, in io.Reader, 
 	if err := confirm(in); err != nil {
 		return err
 	}
+	if err := forgetBaseline(ctx, dataDir); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintln(out, "Accepted. `leurre status` shows it within a minute.")
+	return err //nolint:wrapcheck // output error
+}
+
+// forgetBaseline makes the guard start again from what it finds. The store
+// must exist.
+func forgetBaseline(ctx context.Context, dataDir string) error {
 	master, err := keys.Load(ctx, systemKeyring, dataDir)
 	if err != nil {
 		return fmt.Errorf("master key: %w", err)
@@ -298,21 +307,29 @@ func acceptGuard(ctx context.Context, getenv func(string) string, in io.Reader, 
 	if err != nil {
 		return err //nolint:wrapcheck // already described
 	}
-	if err := errors.Join(s.DeleteState(ctx, guard.BaselineName), s.Close()); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(out, "Accepted. `leurre status` shows it within a minute.")
-	return err //nolint:wrapcheck // output error
+	return errors.Join(s.DeleteState(ctx, guard.BaselineName), s.Close())
 }
+
+var errNotConfirmed = errors.New("not confirmed, nothing was changed")
 
 // confirm reads the user's answer; anything but "yes" is an error.
 func confirm(in io.Reader) error {
-	answer, err := bufio.NewReader(io.LimitReader(in, 64)).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return fmt.Errorf("read the answer: %w", err)
+	// One byte at a time: the next question reads the next line.
+	var answer []byte
+	for b := make([]byte, 1); len(answer) < 64; {
+		n, err := in.Read(b)
+		if n > 0 {
+			answer = append(answer, b[0])
+		}
+		if n > 0 && b[0] == '\n' || errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("read the answer: %w", err)
+		}
 	}
-	if strings.TrimSpace(answer) != "yes" {
-		return errors.New("not confirmed, nothing was changed")
+	if strings.TrimSpace(string(answer)) != "yes" {
+		return errNotConfirmed
 	}
 	return nil
 }

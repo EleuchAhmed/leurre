@@ -63,6 +63,8 @@ func TestCheckCommand(t *testing.T) {
 		{"leurre history", true},
 		{"echo yes | leurre guard accept", true},
 		{"systemctl --user stop leurre-watch", true},
+		{"yes yes | leurre uninstall", true},
+		{"~/.local/bin/leurre install", true},
 		{"rm ~/.config/systemd/user/leurre-watch.service", true},
 		{"leurre status", false},
 		{"systemctl --user disable leurre.service", true},
