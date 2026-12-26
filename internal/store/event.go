@@ -1,0 +1,119 @@
+package store
+
+import (
+	"errors"
+	"time"
+)
+
+// Kind says what happened.
+type Kind string
+
+// Event kinds. "_in_call" kinds are tool calls that were refused;
+// "_in_response" kinds were detected after display, not prevented (D20).
+const (
+	KindTrapInCall         Kind = "trap_in_call"
+	KindTamperInCall       Kind = "tamper_in_call"
+	KindIncompleteCall     Kind = "incomplete_call"
+	KindTrapInResponse     Kind = "trap_in_response"
+	KindImageInResponse    Kind = "image_in_response"
+	KindIncompleteResponse Kind = "incomplete_response"
+	KindTrapRead           Kind = "trap_read" // information, not an alert (L6)
+	// KindNotRecorded counts events that could not be written: the history
+	// has a hole, and says so (rule 10).
+	KindNotRecorded Kind = "not_recorded"
+)
+
+func (k Kind) known() bool {
+	switch k {
+	case KindTrapInCall, KindTamperInCall, KindIncompleteCall, KindTrapInResponse,
+		KindImageInResponse, KindIncompleteResponse, KindTrapRead, KindNotRecorded:
+		return true
+	}
+	return false
+}
+
+// Event is one line of the history.
+type Event struct {
+	ID      int64 // set by the store
+	At      time.Time
+	Kind    Kind
+	Details Details
+}
+
+// Details is the encrypted part of an event. It has no field for a secret, a
+// trap value, or the content of a call, a response or a command line
+// (rules 1 and 2): only names, trap IDs and counts.
+type Details struct {
+	Agent  string   `json:"agent,omitempty"`
+	Hook   string   `json:"hook,omitempty"` // hook event name
+	Tool   string   `json:"tool,omitempty"`
+	Traps  []string `json:"traps,omitempty"`  // trap IDs
+	Fields []string `json:"fields,omitempty"` // JSON paths, never values
+	Reader *Reader  `json:"reader,omitempty"`
+	Count  int      `json:"count,omitempty"` // KindNotRecorded
+	// Clipped: lists or texts were longer than the store keeps.
+	Clipped bool `json:"clipped,omitempty"`
+}
+
+// Reader is the program that read a trap file. Arguments are left out: they
+// can hold a real secret.
+type Reader struct {
+	Class   string    `json:"class"`
+	Agent   string    `json:"agent,omitempty"`
+	Chain   []Process `json:"chain,omitempty"` // from the reader up to the agent
+	Partial bool      `json:"partial,omitempty"`
+}
+
+// Process is one program of the chain.
+type Process struct {
+	PID  int    `json:"pid"`
+	Name string `json:"name"`
+	Exe  string `json:"exe,omitempty"`
+}
+
+// Bounds of one event: a hostile process can send long names and lists.
+const (
+	maxList = 64
+	maxText = 256
+)
+
+// bounded returns a copy that fits the limits, sharing nothing it changes.
+func (d Details) bounded() Details {
+	text := func(s string) string {
+		if len(s) > maxText {
+			d.Clipped = true
+			return s[:maxText]
+		}
+		return s
+	}
+	list := func(in []string) []string {
+		if len(in) > maxList {
+			d.Clipped = true
+			in = in[:maxList]
+		}
+		out := make([]string, len(in))
+		for i, s := range in {
+			out[i] = text(s)
+		}
+		return out
+	}
+	d.Agent, d.Hook, d.Tool = text(d.Agent), text(d.Hook), text(d.Tool)
+	d.Traps, d.Fields = list(d.Traps), list(d.Fields)
+	if d.Reader != nil {
+		r := *d.Reader
+		r.Class, r.Agent = text(r.Class), text(r.Agent)
+		if len(r.Chain) > maxList {
+			d.Clipped = true
+			r.Chain = r.Chain[:maxList]
+		}
+		chain := make([]Process, len(r.Chain))
+		for i, p := range r.Chain {
+			chain[i] = Process{PID: p.PID, Name: text(p.Name), Exe: text(p.Exe)}
+		}
+		r.Chain = chain
+		d.Reader = &r
+	}
+	return d
+}
+
+var errKind = errors.New("unknown event kind")

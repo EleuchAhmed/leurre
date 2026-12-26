@@ -29,6 +29,7 @@ const (
 	LabelFingerprint = "leurre/v1/fingerprint"
 	LabelTrapValues  = "leurre/v1/trap-values"
 	LabelRegistry    = "leurre/v1/registry"
+	LabelStore       = "leurre/v1/store"
 )
 
 const (
