@@ -30,8 +30,7 @@ const (
 	BaselineName = "guard_baseline"
 	seenName     = "guard_last_seen"
 
-	checkEvery    = time.Minute
-	discoverEvery = time.Hour
+	checkEvery = time.Minute
 	// confirmAfter is how long a loss must last before the alert: editors
 	// write a file in several steps.
 	confirmAfter = 300 * time.Millisecond
@@ -53,11 +52,17 @@ type States interface {
 	LoadState(ctx context.Context, name string) ([]byte, error)
 }
 
-// Memory is a States lost at the end of the process.
-type Memory struct{ m map[string][]byte }
+// Memory is a States lost at the end of the process. It is safe for
+// concurrent use, like *store.Store.
+type Memory struct {
+	mu sync.Mutex
+	m  map[string][]byte
+}
 
 // SaveState implements States.
 func (m *Memory) SaveState(_ context.Context, name string, value []byte) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.m == nil {
 		m.m = map[string][]byte{}
 	}
@@ -66,11 +71,18 @@ func (m *Memory) SaveState(_ context.Context, name string, value []byte) error {
 }
 
 // LoadState implements States.
-func (m *Memory) LoadState(_ context.Context, name string) ([]byte, error) { return m.m[name], nil }
+func (m *Memory) LoadState(_ context.Context, name string) ([]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.m[name], nil
+}
 
 // Config is what a Guard needs.
 type Config struct {
 	Def definitions.Definition // Claude Code's
+	// Projects gives the directories to look at besides those Claude Code
+	// knows.
+	Projects func(context.Context, collectors.Env) ([]string, error)
 	// Env gives the machine as it is now: mounts change.
 	Env func(context.Context) (collectors.Env, error)
 	// Files and Dirs are Leurre's own: files, and directories of drop-in
@@ -87,10 +99,8 @@ type Config struct {
 // Guard checks at start, at every change of a watched directory, and every
 // minute.
 type Guard struct {
-	cfg      Config
-	projects []string // found by the last search
-	searched time.Time
-	broken   bool // the States failed: logged once
+	cfg    Config
+	broken bool // the States failed: logged once
 
 	mu     sync.Mutex
 	status ipc.GuardStatus
@@ -344,12 +354,9 @@ func (g *Guard) look(ctx context.Context) (seen, error) {
 	if err != nil {
 		return seen{}, err
 	}
-	if g.searched.IsZero() || time.Since(g.searched) > discoverEvery {
-		found, err := collectors.Discover(ctx, env, []definitions.Definition{g.cfg.Def})
-		if err != nil {
-			return seen{}, err //nolint:wrapcheck // already described
-		}
-		g.projects, g.searched = found.Projects, time.Now()
+	projects, err := g.cfg.Projects(ctx, env)
+	if err != nil {
+		return seen{}, err
 	}
 	acc := env.Access()
 	s := seen{files: map[string]string{}}
@@ -396,7 +403,7 @@ func (g *Guard) look(ctx context.Context) (seen, error) {
 	}
 
 	// Projects that switch hooks off.
-	inv, err := collectors.Collect(ctx, g.cfg.Def, env, g.projects)
+	inv, err := collectors.Collect(ctx, g.cfg.Def, env, projects)
 	if err != nil {
 		return seen{}, err //nolint:wrapcheck // already described
 	}

@@ -28,6 +28,20 @@ const (
 	KindTrapsRenewed  Kind = "traps_renewed"  // the registry was lost: new values (L21)
 	KindHistoryLost   Kind = "history_lost"   // the store was missing or unreadable
 	KindNotRunning    Kind = "not_running"    // the daemon was not running
+	// Drift (Block 6): the agents changed.
+	KindServerAdded        Kind = "server_added"
+	KindServerChanged      Kind = "server_changed"
+	KindServerRemoved      Kind = "server_removed"
+	KindExtensionAdded     Kind = "extension_added"
+	KindExtensionRemoved   Kind = "extension_removed"
+	KindHooksChanged       Kind = "hooks_changed"
+	KindPermissionsChanged Kind = "permissions_changed"
+	KindUserMemoryChanged  Kind = "user_memory_changed"
+	KindMemoryChanged      Kind = "memory_changed"
+	KindAgentAdded         Kind = "agent_added"
+	KindAgentVersion       Kind = "agent_version"
+	KindPathHigh           Kind = "path_high"
+	KindPathAdded          Kind = "path_added"
 	// KindNotRecorded counts events that could not be written: the history
 	// has a hole, and says so (rule 10).
 	KindNotRecorded Kind = "not_recorded"
@@ -38,7 +52,8 @@ var Kinds = []Kind{
 	KindTrapInCall, KindTamperInCall, KindIncompleteCall, KindTrapInResponse,
 	KindImageInResponse, KindIncompleteResponse, KindTrapRead, KindHooksLost,
 	KindHooksRestored, KindHooksDisabled, KindConfigChanged, KindTrapsLost,
-	KindTrapsRenewed, KindHistoryLost, KindNotRunning, KindNotRecorded,
+	KindTrapsRenewed, KindHistoryLost, KindNotRunning,
+	KindServerAdded, KindServerChanged, KindServerRemoved, KindExtensionAdded, KindExtensionRemoved, KindHooksChanged, KindPermissionsChanged, KindUserMemoryChanged, KindMemoryChanged, KindAgentAdded, KindAgentVersion, KindPathHigh, KindPathAdded, KindNotRecorded,
 }
 
 func (k Kind) known() bool { return slices.Contains(Kinds, k) }
@@ -61,8 +76,11 @@ type Details struct {
 	Traps  []string `json:"traps,omitempty"`  // trap IDs
 	Fields []string `json:"fields,omitempty"` // JSON paths, never values
 	Reader *Reader  `json:"reader,omitempty"`
-	Count  int      `json:"count,omitempty"` // KindNotRecorded
-	File   string   `json:"file,omitempty"`  // the file that was changed
+	// Count is a number of events (KindNotRecorded) or of changes (drift).
+	Count  int      `json:"count,omitempty"`
+	Change string   `json:"change,omitempty"` // drift: what happened
+	Names  []string `json:"names,omitempty"`  // drift: to what
+	File   string   `json:"file,omitempty"`   // the file that was changed
 	// Since is when the daemon was last seen running, and Abrupt that it did
 	// not stop normally (KindNotRunning).
 	Since  time.Time `json:"since,omitzero"`
@@ -114,6 +132,10 @@ func (d Details) bounded() Details {
 		return out
 	}
 	d.Agent, d.Hook, d.Tool, d.File = text(d.Agent), text(d.Hook), text(d.Tool), text(d.File)
+	d.Change = text(d.Change)
+	if len(d.Names) > 0 {
+		d.Names = list(d.Names)
+	}
 	d.Traps, d.Fields = list(d.Traps), list(d.Fields)
 	if d.Reader != nil {
 		r := *d.Reader

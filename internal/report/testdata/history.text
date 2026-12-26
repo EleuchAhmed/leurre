@@ -16,7 +16,20 @@ Events since 2026-12-25
   2026-12-26 10:12:00  TAMPERING trap registry lost, new values made
   2026-12-26 10:13:00  TAMPERING history lost, new one started
   2026-12-26 10:14:00  MISSING   Leurre was not running
-  2026-12-26 10:15:00  MISSING   events not recorded · 12 event(s) · shortened
+  2026-12-26 10:15:00  NEW       MCP server
+  2026-12-26 10:16:00  CHANGED   MCP server
+  2026-12-26 10:17:00  CHANGED   MCP server removed
+  2026-12-26 10:18:00  NEW       plugin or connector
+  2026-12-26 10:19:00  CHANGED   plugin or connector removed
+  2026-12-26 10:20:00  CHANGED   hooks of an agent
+  2026-12-26 10:21:00  CHANGED   permissions or settings of an agent
+  2026-12-26 10:22:00  WARNING   instructions for every session
+  2026-12-26 10:23:00  CHANGED   memory or project instructions
+  2026-12-26 10:24:00  NEW       AI agent
+  2026-12-26 10:25:00  CHANGED   version of an agent
+  2026-12-26 10:26:00  WARNING   leak path that needs no click
+  2026-12-26 10:27:00  CHANGED   possible leak path
+  2026-12-26 10:28:00  MISSING   events not recorded · 12 event(s) · shortened
 
 WHAT IT MEANS
   An agent put a trap value in a tool call. Leurre refused the call. Nothing real was in it, but a real secret could have taken the same way.
@@ -34,6 +47,19 @@ WHAT IT MEANS
   The trap registry was missing or unreadable, so new trap values were made. Values read before are no longer recognized.
   The history was missing or unreadable, so a new one was started. Earlier events are lost.
   Leurre was not running for a time: a restart of the computer, a crash, or something stopped it. Nothing was checked meanwhile.
+  A new MCP server can bring untrusted text, read data or send it. Check that you added it.
+  An MCP server now runs another program, arguments or address: what was trusted may no longer be the same.
+  An MCP server is no longer configured.
+  A new plugin or connector can bring tools, hooks and MCP servers that Leurre does not see. Check that you added it.
+  A plugin or connector is no longer in the configuration.
+  A hook is a command the agent runs on its own. Check hooks you did not add, and protections that disappeared.
+  The agent's permissions or security settings changed. Answers such as "do not ask again" do it too.
+  The agent reads this file in every session. An instruction hidden there keeps working: read the file if you did not change it.
+  The agent reads this file in one project, or wrote it itself. An instruction hidden there keeps working (memory poisoning).
+  An AI agent was found for the first time.
+  Another version can behave differently: other tools, other defaults. Leurre's rules were checked with the version named in its definitions.
+  The configuration now lets private data leave without you clicking. `leurre scan` shows how to cut it.
+  A new or easier way for private data to leave, with something still in its way. See `leurre scan`.
   Events were detected but not recorded: the history has a hole.
 
 LIMITS

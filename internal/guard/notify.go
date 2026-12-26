@@ -30,15 +30,21 @@ const (
 // notification is visible to anyone near the screen, and names from outside
 // could carry markup.
 var alerts = map[store.Kind]string{
-	store.KindTrapInCall:     "An AI agent tried to use a trap value. Leurre blocked the call." + seeMore,
-	store.KindTrapInResponse: "A trap value was in an AI agent's response. It was detected, not prevented." + seeMore,
-	store.KindTamperInCall:   "An AI agent ran a command against Leurre. Leurre blocked it." + seeMore,
-	store.KindHooksLost:      "Leurre's hook was removed or changed in Claude Code's settings. Calls may not be checked." + seeMore,
-	store.KindHooksDisabled:  "A project switches off every Claude Code hook, including Leurre's." + seeMore,
-	store.KindConfigChanged:  "Leurre's configuration changed. If it was not you, check it." + seeMore,
-	store.KindTrapsLost:      "Leurre's trap files stopped working. Possible tampering." + seeMore,
-	store.KindTrapsRenewed:   "Leurre's trap registry was lost. Possible tampering." + seeMore,
-	store.KindHistoryLost:    "Leurre's history was lost. Possible tampering." + seeMore,
+	store.KindTrapInCall:        "An AI agent tried to use a trap value. Leurre blocked the call." + seeMore,
+	store.KindTrapInResponse:    "A trap value was in an AI agent's response. It was detected, not prevented." + seeMore,
+	store.KindTamperInCall:      "An AI agent ran a command against Leurre. Leurre blocked it." + seeMore,
+	store.KindHooksLost:         "Leurre's hook was removed or changed in Claude Code's settings. Calls may not be checked." + seeMore,
+	store.KindHooksDisabled:     "A project switches off every Claude Code hook, including Leurre's." + seeMore,
+	store.KindConfigChanged:     "Leurre's configuration changed. If it was not you, check it." + seeMore,
+	store.KindTrapsLost:         "Leurre's trap files stopped working. Possible tampering." + seeMore,
+	store.KindTrapsRenewed:      "Leurre's trap registry was lost. Possible tampering." + seeMore,
+	store.KindServerAdded:       "A new MCP server was added to an AI agent. Check that you did it." + seeMore,
+	store.KindServerChanged:     "An MCP server of an AI agent changed. Check that you did it." + seeMore,
+	store.KindExtensionAdded:    "A new plugin or connector was added to an AI agent. Check that you did it." + seeMore,
+	store.KindHooksChanged:      "The hooks of an AI agent changed. Check that you did it." + seeMore,
+	store.KindUserMemoryChanged: "The instructions an AI agent reads in every session changed. Read them if you did not do it." + seeMore,
+	store.KindPathHigh:          "An AI agent can now leak private data without you clicking. See `leurre scan`.",
+	store.KindHistoryLost:       "Leurre's history was lost. Possible tampering." + seeMore,
 }
 
 // ErrNoDesktop: there is no session bus or no notification service (server,

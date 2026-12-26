@@ -70,6 +70,19 @@ var kindText = map[store.Kind]string{
 	store.KindTrapsRenewed:       "TAMPERING trap registry lost, new values made",
 	store.KindHistoryLost:        "TAMPERING history lost, new one started",
 	store.KindNotRunning:         "MISSING   Leurre was not running",
+	store.KindServerAdded:        "NEW       MCP server",
+	store.KindServerChanged:      "CHANGED   MCP server",
+	store.KindServerRemoved:      "CHANGED   MCP server removed",
+	store.KindExtensionAdded:     "NEW       plugin or connector",
+	store.KindExtensionRemoved:   "CHANGED   plugin or connector removed",
+	store.KindHooksChanged:       "CHANGED   hooks of an agent",
+	store.KindPermissionsChanged: "CHANGED   permissions or settings of an agent",
+	store.KindUserMemoryChanged:  "WARNING   instructions for every session",
+	store.KindMemoryChanged:      "CHANGED   memory or project instructions",
+	store.KindAgentAdded:         "NEW       AI agent",
+	store.KindAgentVersion:       "CHANGED   version of an agent",
+	store.KindPathHigh:           "WARNING   leak path that needs no click",
+	store.KindPathAdded:          "CHANGED   possible leak path",
 	store.KindNotRecorded:        "MISSING   events not recorded",
 }
 
@@ -144,13 +157,19 @@ func eventDetails(d store.Details, zone *time.Location) string {
 		}
 	}
 	add("file", d.File)
+	add("change", d.Change)
+	add("what", strings.Join(d.Names, ", "))
 	if !d.Since.IsZero() {
 		out = append(out, "last seen "+d.Since.In(zone).Format("2006-01-02 15:04:05"))
 	}
 	if d.Abrupt {
 		out = append(out, "ended without warning")
 	}
-	if d.Count > 0 {
+	if d.Change != "" {
+		if d.Count > max(1, len(d.Names)) {
+			out = append(out, fmt.Sprintf("%d in all", d.Count))
+		}
+	} else if d.Count > 0 {
 		out = append(out, fmt.Sprintf("%d event(s)", d.Count))
 	}
 	if d.Clipped {

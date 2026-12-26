@@ -158,6 +158,32 @@ func Event(k store.Kind) string {
 		return "The history was missing or unreadable, so a new one was started. Earlier events are lost."
 	case store.KindNotRunning:
 		return "Leurre was not running for a time: a restart of the computer, a crash, or something stopped it. Nothing was checked meanwhile."
+	case store.KindServerAdded:
+		return "A new MCP server can bring untrusted text, read data or send it. Check that you added it."
+	case store.KindServerChanged:
+		return "An MCP server now runs another program, arguments or address: what was trusted may no longer be the same."
+	case store.KindServerRemoved:
+		return "An MCP server is no longer configured."
+	case store.KindExtensionAdded:
+		return "A new plugin or connector can bring tools, hooks and MCP servers that Leurre does not see. Check that you added it."
+	case store.KindExtensionRemoved:
+		return "A plugin or connector is no longer in the configuration."
+	case store.KindHooksChanged:
+		return "A hook is a command the agent runs on its own. Check hooks you did not add, and protections that disappeared."
+	case store.KindPermissionsChanged:
+		return "The agent's permissions or security settings changed. Answers such as \"do not ask again\" do it too."
+	case store.KindUserMemoryChanged:
+		return "The agent reads this file in every session. An instruction hidden there keeps working: read the file if you did not change it."
+	case store.KindMemoryChanged:
+		return "The agent reads this file in one project, or wrote it itself. An instruction hidden there keeps working (memory poisoning)."
+	case store.KindAgentAdded:
+		return "An AI agent was found for the first time."
+	case store.KindAgentVersion:
+		return "Another version can behave differently: other tools, other defaults. Leurre's rules were checked with the version named in its definitions."
+	case store.KindPathHigh:
+		return "The configuration now lets private data leave without you clicking. `leurre scan` shows how to cut it."
+	case store.KindPathAdded:
+		return "A new or easier way for private data to leave, with something still in its way. See `leurre scan`."
 	case store.KindNotRecorded:
 		return "Events were detected but not recorded: the history has a hole."
 	}

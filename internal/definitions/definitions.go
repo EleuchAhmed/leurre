@@ -106,7 +106,8 @@ const (
 // Format is how a file is parsed.
 type Format string
 
-// Formats. The content of an opaque file is never read, only its presence.
+// Formats. An opaque file is never parsed: only its presence counts, and for
+// memory and rules a fingerprint (D34).
 const (
 	FormatJSON   Format = "json"
 	FormatTOML   Format = "toml"
@@ -119,9 +120,9 @@ type File struct {
 	Level       Level             `yaml:"level"`
 	Base        Base              `yaml:"base"`
 	BaseWhenEnv Base              `yaml:"base_when_env"` // base used when ConfigDir.Env is set
-	Path        string            `yaml:"path"`
-	System      map[string]string `yaml:"system"` // OS -> absolute path, for BaseSystem
-	Each        string            `yaml:"each"`   // Path is a directory: take its files with this suffix
+	Path        string            `yaml:"path"`          // with Each, one component can be "*"
+	System      map[string]string `yaml:"system"`        // OS -> absolute path, for BaseSystem
+	Each        string            `yaml:"each"`          // Path is a directory: take its files with this suffix
 	Format      Format            `yaml:"format"`
 	Holds       string            `yaml:"holds"` // opaque files: what is inside
 	Use         string            `yaml:"use"`   // name of a group added to Find
@@ -327,6 +328,9 @@ func (f File) check() string {
 	}
 	if f.BaseWhenEnv != "" && (f.Base != BaseHome || f.BaseWhenEnv != BaseConfig) {
 		return "base_when_env can only move a home file to config"
+	}
+	if n := strings.Count(f.Path, Any); n > 1 || n == 1 && (f.Each == "" || f.Base == BaseProject && strings.HasPrefix(f.Path, Any) || !slices.Contains(strings.Split(f.Path, "/"), Any)) {
+		return "`*` can only be one whole component of a path with `each`"
 	}
 	if f.Path == "." && f.Each == "" {
 		return "a directory needs `each`"

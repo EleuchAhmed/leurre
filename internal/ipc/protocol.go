@@ -104,6 +104,8 @@ type GuardStatus struct {
 	// LastHook is the last call of the hook since the daemon started: the
 	// only proof that it really runs. Zero: none.
 	LastHook time.Time `json:"last_hook,omitzero"`
+	// LastDrift is the last comparison of the agents' configuration (D34).
+	LastDrift time.Time `json:"last_drift,omitzero"`
 	// Notify: alerts can be shown on the desktop.
 	Notify bool `json:"notify"`
 }
@@ -362,7 +364,7 @@ var (
 	responseSchema = schema{
 		"v": nil, "id": nil, "ok": nil,
 		"status": {"protocol": nil, "version": nil, "pid": nil, "started_at": nil, "uptime_s": nil, "peer_mode": nil, "key_storage": nil, "traps": nil, "trap_files": nil, "history": nil,
-			"guard": {"hooks": nil, "disabled_in": nil, "last_hook": nil, "notify": nil}},
+			"guard": {"hooks": nil, "disabled_in": nil, "last_hook": nil, "last_drift": nil, "notify": nil}},
 		"verdict": {"decision": nil, "reason": nil, "alerts": {"severity": nil, "kind": nil}},
 		"error":   {"code": nil, "msg": nil},
 	}

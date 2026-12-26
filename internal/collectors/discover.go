@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/EleuchAhmed/leurre/internal/definitions"
 )
@@ -104,4 +106,30 @@ func Discover(ctx context.Context, env Env, defs []definitions.Definition) (Sear
 		s.Projects = s.Projects[:maxProjects]
 	}
 	return s, nil
+}
+
+// Finder repeats Discover at most once per hour: it walks the whole home
+// directory. It is safe for concurrent use.
+type Finder struct {
+	Defs []definitions.Definition
+
+	mu    sync.Mutex
+	last  time.Time
+	found []string
+}
+
+const searchEvery = time.Hour
+
+// Projects returns the projects of the last search.
+func (f *Finder) Projects(ctx context.Context, env Env) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.last.IsZero() || time.Since(f.last) > searchEvery {
+		s, err := Discover(ctx, env, f.Defs)
+		if err != nil {
+			return nil, err
+		}
+		f.found, f.last = s.Projects, time.Now()
+	}
+	return slices.Clone(f.found), nil
 }

@@ -1,6 +1,7 @@
 {
   "numStartups": 12,
   "oauthAccount": {"emailAddress": "leurre:fake-secret@example.com"},
+  "claudeAiMcpEverConnected": ["claude.ai Example Drive"],
   "mcpServers": {
     "demo": {
       "type": "stdio",

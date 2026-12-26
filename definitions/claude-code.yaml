@@ -12,6 +12,7 @@ verified:
     - https://code.claude.com/docs/en/mcp
     - https://code.claude.com/docs/en/permissions
     - https://code.claude.com/docs/en/managed-settings
+    - https://code.claude.com/docs/en/memory
 process:
   names: [claude]
   paths: [/claude/versions/, /@anthropic-ai/claude-code/]
@@ -47,6 +48,8 @@ groups:
     - {kind: setting, name: block_reads_outside, at: [permissions, blockReadsOutsideWorkingDirectories], type: bool}
     - {kind: setting, name: disable_all_hooks, at: [disableAllHooks], type: bool}
     - {kind: setting, name: managed_hooks_only, at: [allowManagedHooksOnly], type: bool}
+    - {kind: setting, name: enabled_plugins, at: [enabledPlugins, "*"], type: bool}
+    - {kind: setting, name: auto_memory_moved, at: [autoMemoryDirectory], type: present}
     - {kind: setting, name: api_key_helper, at: [apiKeyHelper], type: present}
     - {kind: setting, name: approve_all_project_servers, at: [enableAllProjectMcpServers], type: bool}
     - {kind: setting, name: approved_project_servers, at: [enabledMcpjsonServers], type: names}
@@ -105,6 +108,9 @@ files:
     format: json
     find:
       - {kind: projects, at: [projects]}
+      # Not documented, seen in a real file: names of the claude.ai connectors
+      # that were connected at least once.
+      - {kind: setting, name: connectors_seen, at: [claudeAiMcpEverConnected], type: names}
       - {kind: mcp_servers, at: [mcpServers]}
       - {kind: mcp_servers, at: [projects, "*", mcpServers], level: local, project_key: true}
       - {kind: rules, at: [projects, "*", allowedTools], effect: allow, level: local, project_key: true}
@@ -113,7 +119,17 @@ files:
       - {kind: setting, name: rejected_project_servers, at: [projects, "*", disabledMcpjsonServers], type: names, level: local, project_key: true}
       - {kind: setting, name: disabled_servers, at: [projects, "*", disabledMcpServers], type: names, level: local, project_key: true}
   - {id: credentials, level: user, base: config, path: .credentials.json, format: opaque, holds: credentials}
+  - id: managed-memory
+    level: managed
+    base: system
+    system: {linux: /etc/claude-code/CLAUDE.md, macos: /Library/Application Support/ClaudeCode/CLAUDE.md}
+    format: opaque
+    holds: memory
   - {id: user-memory, level: user, base: config, path: CLAUDE.md, format: opaque, holds: memory}
+  - {id: user-memory-rules, level: user, base: config, path: rules, each: .md, format: opaque, holds: memory}
+  - {id: user-memory-subrules, level: user, base: config, path: rules/*, each: .md, format: opaque, holds: memory}
+  # Written by the agent itself.
+  - {id: auto-memory, level: local, base: config, path: projects/*/memory, each: .md, format: opaque, holds: memory}
   - id: project-settings
     level: project
     base: project
@@ -135,6 +151,10 @@ files:
       - {kind: mcp_servers, at: [mcpServers]}
   - {id: project-memory, level: project, base: project, path: CLAUDE.md, format: opaque, holds: memory}
   - {id: project-memory-dir, level: project, base: project, path: .claude/CLAUDE.md, format: opaque, holds: memory}
+  - {id: project-memory-rules, level: project, base: project, path: .claude/rules, each: .md, format: opaque, holds: memory}
+  - {id: project-memory-subrules, level: project, base: project, path: .claude/rules/*, each: .md, format: opaque, holds: memory}
+  # Read when the project has no CLAUDE.md.
+  - {id: project-agents-memory, level: project, base: project, path: AGENTS.md, format: opaque, holds: memory}
   - {id: local-memory, level: local, base: project, path: CLAUDE.local.md, format: opaque, holds: memory}
 
 blind_spots:
@@ -142,4 +162,5 @@ blind_spots:
   - managed settings delivered by the claude.ai console or an MDM are not read
   - MCP servers, hooks and permissions brought by plugins, skills and subagents are not read
   - command-line options and environment variables of a session are not seen
+  - rules files more than one directory below .claude/rules, and an auto memory directory that was moved, are not found
   - configuration in subdirectories of a project is found only if the directory search reaches it

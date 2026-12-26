@@ -57,6 +57,7 @@ func TestParse(t *testing.T) {
 		"unknown level":         {"level: user", "level: boss"},
 		"unknown format":        {"format: json", "format: xml"},
 		"unknown kind":          {"kind: hooks", "kind: exec"},
+		"star without each":     {"path: ", "path: a/*/"},
 		"unknown group":         {"use: g", "use: h"},
 		"empty at":              {"at: [hooks]", "at: []"},
 		"rules without effect":  {"kind: hooks", "kind: rules"},

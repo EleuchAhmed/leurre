@@ -240,15 +240,16 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 		Logger: logger,
 		Record: hist.finding,
 	}}
-	watch, err := newGuard(getenv, loaded, hist, logger)
+	watch, err := newWatchers(getenv, loaded, hist, logger)
 	if err != nil {
-		logger.ErrorContext(ctx, "daemon: changes to Leurre's hook are not watched", "err", err)
+		logger.ErrorContext(ctx, "daemon: changes to Leurre's hook and to the agents are not watched", "err", err)
 	}
 	guardState := func() *ipc.GuardStatus {
 		if watch == nil {
 			return nil
 		}
-		s := watch.Status()
+		s := watch.guard.Status()
+		s.LastDrift = watch.drift.LastLook()
 		s.LastHook, s.Notify = checker.lastCall(), notifier.Available()
 		return &s
 	}
@@ -280,7 +281,8 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 		notifier.Run(serveCtx)
 	})
 	if watch != nil {
-		wg.Go(func() { watch.Run(serveCtx) })
+		wg.Go(func() { watch.guard.Run(serveCtx) })
+		wg.Go(func() { watch.drift.Run(serveCtx) })
 	}
 
 	switch iv, ok, err := ipc.WatchdogInterval(getenv); {
@@ -389,9 +391,9 @@ func runStatus(ctx context.Context, getenv func(string) string, out io.Writer) e
 	// DecodeResponse has already restricted these fields to plain text.
 	s := resp.Status
 	_, err = fmt.Fprintf(out,
-		"daemon:   running\nversion:  %s\nprotocol: %d\npid:      %d\nstarted:  %s\nuptime:   %s\npeers:    %s\nsocket:   %s\ntraps:    %d\nfiles:    %s\nhistory:  %s\nhook:     %s\nalerts:   %s\nkey:      %s\n",
+		"daemon:   running\nversion:  %s\nprotocol: %d\npid:      %d\nstarted:  %s\nuptime:   %s\npeers:    %s\nsocket:   %s\ntraps:    %d\nfiles:    %s\nhistory:  %s\nhook:     %s\ndrift:    %s\nalerts:   %s\nkey:      %s\n",
 		s.Version, s.Protocol, s.PID, s.StartedAt.Format(time.RFC3339),
-		time.Duration(s.UptimeSeconds)*time.Second, s.PeerMode, paths.Socket, s.Traps, trapFilesText(s.TrapFiles), historyText(s.History), hooksText(s.Guard, time.Now()), alertsText(s.Guard), keyStorageText(s.KeyStorage))
+		time.Duration(s.UptimeSeconds)*time.Second, s.PeerMode, paths.Socket, s.Traps, trapFilesText(s.TrapFiles), historyText(s.History), hooksText(s.Guard, time.Now()), driftText(s.Guard, time.Now()), alertsText(s.Guard), keyStorageText(s.KeyStorage))
 	if err != nil {
 		return fmt.Errorf("status: %w", err)
 	}

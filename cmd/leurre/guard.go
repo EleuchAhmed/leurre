@@ -3,6 +3,9 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +21,8 @@ import (
 
 	"github.com/EleuchAhmed/leurre/internal/collectors"
 	"github.com/EleuchAhmed/leurre/internal/definitions"
+	"github.com/EleuchAhmed/leurre/internal/drift"
+	"github.com/EleuchAhmed/leurre/internal/graph"
 	"github.com/EleuchAhmed/leurre/internal/guard"
 	"github.com/EleuchAhmed/leurre/internal/ipc"
 	"github.com/EleuchAhmed/leurre/internal/keys"
@@ -34,9 +39,9 @@ const (
 // units are Leurre's systemd user units.
 var units = []string{"leurre.service", "leurre-mount.service", "leurre-watch.service"}
 
-// newGuard returns the guard of this daemon, or nil when the home directory
+// newWatchers returns the guard and the drift watcher of this daemon, or nil when the home directory
 // is unknown.
-func newGuard(getenv func(string) string, l loadedTraps, h *history, logger *slog.Logger) (*guard.Guard, error) {
+func newWatchers(getenv func(string) string, l loadedTraps, h *history, logger *slog.Logger) (*watchers, error) {
 	home := getenv("HOME")
 	if !filepath.IsAbs(home) {
 		return nil, errors.New("HOME is not an absolute path")
@@ -46,7 +51,8 @@ func newGuard(getenv func(string) string, l loadedTraps, h *history, logger *slo
 	if err != nil {
 		return nil, fmt.Errorf("definitions: %w", err)
 	}
-	cfg := guard.Config{Report: h.event, Logger: logger, States: &guard.Memory{}}
+	finder := &collectors.Finder{Defs: defs}
+	cfg := guard.Config{Report: h.event, Logger: logger, States: &guard.Memory{}, Projects: finder.Projects}
 	if h.store != nil {
 		cfg.States = h.store
 	}
@@ -78,7 +84,63 @@ func newGuard(getenv func(string) string, l loadedTraps, h *history, logger *slo
 		cfg.Files = append(cfg.Files, p)
 		cfg.Dirs = append(cfg.Dirs, p+".d")
 	}
-	return guard.New(cfg), nil
+	look := &looker{defs: defs, env: cfg.Env, finder: finder, classes: filepath.Join(keys.ConfigDir(getenv), classesFile), rules: rulesID(defs)}
+	return &watchers{
+		guard: guard.New(cfg),
+		drift: &drift.Watcher{Look: look.look, States: cfg.States, Report: h.event, Logger: logger},
+	}, nil
+}
+
+// watchers are what the daemon runs to notice changes.
+type watchers struct {
+	guard *guard.Guard
+	drift *drift.Watcher
+}
+
+// looker takes the snapshots of the drift watcher.
+type looker struct {
+	defs    []definitions.Definition
+	env     func(context.Context) (collectors.Env, error)
+	finder  *collectors.Finder
+	classes string // file
+	rules   string
+
+	good graph.Classes // the last ones that could be read
+}
+
+// rulesID changes when Leurre reads or judges differently.
+func rulesID(defs []definitions.Definition) string {
+	b, _ := json.Marshal(defs) // plain data
+	sum := sha256.Sum256(append(b, version...))
+	return hex.EncodeToString(sum[:8])
+}
+
+func (l *looker) look(ctx context.Context) (drift.Snapshot, error) {
+	env, err := l.env(ctx)
+	if err != nil {
+		return drift.Snapshot{}, err
+	}
+	env.Fingerprints = true
+	projects, err := l.finder.Projects(ctx, env)
+	if err != nil {
+		return drift.Snapshot{}, err //nolint:wrapcheck // already described
+	}
+	var agents []drift.Agent
+	var invs []collectors.Inventory
+	for _, d := range l.defs {
+		inv, err := collectors.Collect(ctx, d, env, projects)
+		if err != nil {
+			return drift.Snapshot{}, err //nolint:wrapcheck // already described
+		}
+		invs = append(invs, inv)
+		agents = append(agents, drift.Agent{Inventory: inv, Version: collectors.Version(ctx, d, env)})
+	}
+	// A broken file is reported by `leurre scan`; here it must not make every
+	// path look new.
+	if c, err := loadClasses(l.classes); err == nil {
+		l.good = c
+	}
+	return drift.Take(l.rules, agents, graph.Build(invs, l.good, nil).Paths), nil
 }
 
 // timedChecker remembers when the hook last called.
@@ -126,6 +188,13 @@ func hooksText(g *ipc.GuardStatus, now time.Time) string {
 		out += fmt.Sprintf("; switched off by %d project file(s), see `leurre history`", g.DisabledIn)
 	}
 	return out
+}
+
+func driftText(g *ipc.GuardStatus, now time.Time) string {
+	if g == nil || g.LastDrift.IsZero() {
+		return "agents not compared yet"
+	}
+	return fmt.Sprintf("agents compared %s ago", max(now.Sub(g.LastDrift), 0).Round(time.Second))
 }
 
 func alertsText(g *ipc.GuardStatus) string {

@@ -7,6 +7,8 @@ package collectors
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -45,6 +47,8 @@ type Env struct {
 	// ProjectsOnly reads the given projects and none of the user's or the
 	// system's files, to check a repository. Home is then its directory.
 	ProjectsOnly bool
+	// Fingerprints reads memory and rules files to set FileFact.Sum.
+	Fingerprints bool
 }
 
 func (e Env) guard() guard {
@@ -84,6 +88,9 @@ type FileFact struct {
 	ID    string `json:"id"`
 	Holds string `json:"holds,omitempty"`
 	Read  bool   `json:"read"` // false: only its presence is known
+	// Sum is the SHA-256 of a memory or rules file, "unreadable" if it could
+	// not be read. The content is never kept (A7).
+	Sum string `json:"-"`
 }
 
 // Project is a directory the agent works in.
@@ -288,16 +295,29 @@ func (c *collector) file(ctx context.Context, f definitions.File, project string
 		c.one(ctx, f, root, full, project)
 		return
 	}
-	names, err := c.guard.list(ctx, root, full, f.Each)
-	if err != nil {
-		if !missing(err) {
-			c.warn(full, "", reason(err))
+	dirs := []string{full}
+	// Cut in the definition's path: a real directory can be named "*".
+	if before, after, ok := strings.Cut(rel, definitions.Any); ok && where != definitions.BaseSystem {
+		parent := filepath.Join(base, before)
+		dirs = nil
+		for _, n := range c.list(ctx, root, parent, "") {
+			dirs = append(dirs, filepath.Join(parent, n, after))
 		}
-		return
 	}
-	for _, n := range names {
-		c.one(ctx, f, root, filepath.Join(full, n), project)
+	for _, dir := range dirs {
+		for _, n := range c.list(ctx, root, dir, f.Each) {
+			c.one(ctx, f, root, filepath.Join(dir, n), project)
+		}
 	}
+}
+
+func (c *collector) list(ctx context.Context, root, dir, suffix string) []string {
+	names, err := c.guard.list(ctx, root, dir, suffix)
+	// With "*", files stand next to the directories.
+	if err != nil && !missing(err) && (suffix == "" || !errors.Is(err, errNotRegular)) {
+		c.warn(dir, "", reason(err))
+	}
+	return names
 }
 
 // missing: the file is not there, or a parent is not a directory.
@@ -320,6 +340,13 @@ func (c *collector) one(ctx context.Context, f definitions.File, root, full, pro
 				c.warn(full, "", reason(err))
 			}
 			return
+		}
+		if c.env.Fingerprints && (f.Holds == "memory" || f.Holds == "rules") {
+			fact.Sum = "unreadable"
+			if data, err := c.guard.readFile(ctx, root, full, maxJSONBytes); err == nil {
+				sum := sha256.Sum256(data)
+				fact.Sum = hex.EncodeToString(sum[:])
+			}
 		}
 		c.seen[full] = true
 		c.inv.Files = append(c.inv.Files, fact)

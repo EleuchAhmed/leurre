@@ -41,6 +41,27 @@
       "read": false
     },
     {
+      "file": "~/.claude/rules/style.md",
+      "level": "user",
+      "id": "user-memory-rules",
+      "holds": "memory",
+      "read": false
+    },
+    {
+      "file": "~/.claude/rules/go/tests.md",
+      "level": "user",
+      "id": "user-memory-subrules",
+      "holds": "memory",
+      "read": false
+    },
+    {
+      "file": "~/.claude/projects/-home-user-work-shop/memory/MEMORY.md",
+      "level": "local",
+      "id": "auto-memory",
+      "holds": "memory",
+      "read": false
+    },
+    {
       "file": "~/work/cloned/.claude/settings.json",
       "level": "project",
       "project": "~/work/cloned",
@@ -80,6 +101,14 @@
       "level": "project",
       "project": "~/work/shop",
       "id": "project-memory",
+      "holds": "memory",
+      "read": false
+    },
+    {
+      "file": "~/work/shop/.claude/rules/api.md",
+      "level": "project",
+      "project": "~/work/shop",
+      "id": "project-memory-rules",
       "holds": "memory",
       "read": false
     }
@@ -364,6 +393,24 @@
     {
       "file": "~/.claude/settings.json",
       "level": "user",
+      "name": "enabled_plugins",
+      "keys": [
+        "formatter@example-market"
+      ],
+      "value": "true"
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
+      "name": "enabled_plugins",
+      "keys": [
+        "old@example-market"
+      ],
+      "value": "false"
+    },
+    {
+      "file": "~/.claude/settings.json",
+      "level": "user",
       "name": "sandbox_enabled",
       "value": "true"
     },
@@ -389,6 +436,14 @@
         "github.com",
         "*.npmjs.org",
         "api.example.com:443"
+      ]
+    },
+    {
+      "file": "~/.claude.json",
+      "level": "user",
+      "name": "connectors_seen",
+      "list": [
+        "claude.ai Example Drive"
       ]
     },
     {
@@ -470,6 +525,7 @@
     "managed settings delivered by the claude.ai console or an MDM are not read",
     "MCP servers, hooks and permissions brought by plugins, skills and subagents are not read",
     "command-line options and environment variables of a session are not seen",
+    "rules files more than one directory below .claude/rules, and an auto memory directory that was moved, are not found",
     "configuration in subdirectories of a project is found only if the directory search reaches it"
   ]
 }

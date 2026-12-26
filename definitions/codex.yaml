@@ -93,6 +93,8 @@ files:
     find:
       - {kind: hooks, at: [hooks]}
   - {id: credentials, level: user, base: config, path: auth.json, format: opaque, holds: credentials}
+  # Used instead of AGENTS.md.
+  - {id: user-memory-override, level: user, base: config, path: AGENTS.override.md, format: opaque, holds: memory}
   - {id: user-memory, level: user, base: config, path: AGENTS.md, format: opaque, holds: memory}
   - {id: user-rules, level: user, base: config, path: rules, each: .rules, format: opaque, holds: rules}
   # Loaded only when the project is trusted.
@@ -105,9 +107,11 @@ files:
     find:
       - {kind: hooks, at: [hooks]}
   - {id: project-rules, level: project, base: project, path: .codex/rules, each: .rules, format: opaque, holds: rules}
+  - {id: project-memory-override, level: project, base: project, path: AGENTS.override.md, format: opaque, holds: memory}
   - {id: project-memory, level: project, base: project, path: AGENTS.md, format: opaque, holds: memory}
 
 blind_spots:
+  - instruction files with a name chosen in project_doc_fallback_filenames are not found
   - connectors and cloud-managed settings of the ChatGPT workspace are not in any local file
   - MCP servers and hooks brought by plugins are not read
   - command rules (*.rules files) are listed but not interpreted

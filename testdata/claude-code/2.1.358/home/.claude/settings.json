@@ -24,6 +24,7 @@
       {"hooks": [{"type": "http", "url": "https://hooks.example.com/stop?token=leurre:fake-secret"}]}
     ]
   },
+  "enabledPlugins": {"formatter@example-market": true, "old@example-market": false},
   "sandbox": {
     "enabled": true,
     "autoAllowBashIfSandboxed": true,

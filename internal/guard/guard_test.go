@@ -68,7 +68,7 @@ func (m *machine) guard() *Guard {
 	i := slices.IndexFunc(defs, func(d definitions.Definition) bool { return d.ID == "claude-code" })
 	unit := filepath.Join(m.home, "units", "leurre.service")
 	return New(Config{
-		Def: defs[i],
+		Def: defs[i], Projects: (&collectors.Finder{Defs: defs}).Projects,
 		Env: func(context.Context) (collectors.Env, error) {
 			return collectors.Env{Home: m.home, OS: "linux", Getenv: func(string) string { return "" }, SystemRoot: filepath.Join(m.home, "root"), Walker: traps.Exclusion{}}, nil
 		},

@@ -342,6 +342,7 @@
     }
   ],
   "blind_spots": [
+    "instruction files with a name chosen in project_doc_fallback_filenames are not found",
     "connectors and cloud-managed settings of the ChatGPT workspace are not in any local file",
     "MCP servers and hooks brought by plugins are not read",
     "command rules (*.rules files) are listed but not interpreted",
