@@ -1,6 +1,6 @@
 # THREAT_MODEL.md — Leurre
 
-> Version 0.9 — December 26, 2026. To be reviewed at each major version and each new building block.
+> Version 0.10 — December 26, 2026. To be reviewed at each major version and each new building block.
 
 This document covers two things:
 - **Part A**: the threats Leurre protects the user against (and how they can bypass Leurre).
@@ -123,6 +123,7 @@ Key points:
 | L27 | **Report that attacks its reader or gives too much away**: a server, project or program name holding terminal escapes, a Markdown image that calls home, or a link; a shared report that names a client or a host | M2, M4 | Fake lines in the terminal; the reader's address sent out; private names published | Names neutralized in every format (`TestHostileNames`); Markdown for sharing with all chosen names replaced (`TestNothingLeaks`); SARIF reads the repository only (`TestScanRepo`) (D32) | Text and JSON keep names: they are not made to be shared. The set of tools and permissions can still tell who made the report |
 | L28 | **Guard turned against the user**: a flood of file changes or refused calls to fill the desktop and hide a real alert; a hostile file name in a notification; a session bus address that leads elsewhere | M1, M3 | Alerts ignored; daemon busy; data sent out | One notification per kind and minute (`TestAlertFlood`), one check every 2 s, fixed texts without names; Unix sockets only (`TestBusAddress`), 3 s limit (`TestSilentBus`); settings read with the collectors' protections (D33) | Another program can show a fake Leurre notification, or take the place of the notification service |
 | L29 | **Drift blinded or drowned**: a configuration broken on purpose to hide a change in it, thousands of entries to exhaust the daemon, many harmless changes around a real one | M1, M3 | A new server or permission goes unnoticed | A broken file keeps its former facts and is compared when it is readable again (`TestBrokenFile`); sizes, files and facts bounded, the user's own files first; one line per file and type; desktop alerts only for what matters most (D34) | A change made and undone within a minute; real changes among many in the history |
+| L30 | **Installation turned against the user**: settings or unit replaced by a link or a device, changed between the preview and the write, a binary others can replace, a directory name that adds a line to a unit, a secret shown in the preview, `leurre uninstall` run by an agent | M1, M3 | Another file overwritten; code run at each login; Leurre removed | Private regular files only, content compared again before an atomic write (`TestUnsafeFiles`); path and owner of the binary checked (`TestCheckExe`), units built from a fixed text (`TestUnitText`); other people's lines never shown (`TestPreview`); a typed `yes` per write (`TestInstallRefused`); commands denied to agents (D35) | A change in the instant between the last comparison and the rename is lost. In standard mode an agent of the same user can write these files directly (R1) |
 
 ## 6. Accepted risks
 

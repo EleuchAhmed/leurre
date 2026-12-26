@@ -645,6 +645,36 @@ Any new dependency must be justified in an entry in this file.
 
 ---
 
+## D35 — Installation in standard mode, undo, and checking a fix
+
+**Context.** Rule 4 wants a preview, a confirmation, a backup and an undo for each write outside Leurre's directory. D25 fixed the content of the hook, D24, D27 and D33 the units (M12, first part; hardened mode is still open).
+
+**Decision.**
+- **`leurre install`**, in two steps that each need a typed `yes`: the three systemd user units, then the hook in the user's `settings.json`. No option skips the questions; `--dry-run` only shows. Both changes are prepared before the first write.
+- **The hook is written only when the daemon answers**: with `onFailure: block`, a hook without a daemon stops Claude Code's tools. After writing, the installed binary is run once with a harmless read.
+- **The settings file** is edited as text (`tailscale/hujson`, pinned to a version that accepts Go 1.25): the user's lines keep their format. Older Leurre entries are replaced. Refused: invalid JSON, comments, a name used twice, an unexpected `hooks` shape, `disableAllHooks`.
+- **The preview** shows Leurre's lines and the number of other lines touched, never their content: they can hold secrets (rule 1).
+- **Writes**: private regular files of the user only, links followed to their target, refused if the file changed since the preview, replaced in one step with the same mode.
+- **Undo**: a journal (`install.json`) and `0600` backups in Leurre's data directory. `leurre uninstall` puts the backup back if the file is still what Leurre wrote (and then deletes the backup), else removes only Leurre's entries. It removes the hook before the daemon, and asks to turn trap files off first.
+- **The binary** is not copied. It must be named `leurre`, outside temporary directories, and not writable by others. `CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME` and `XDG_DATA_HOME` are copied into the units, since the daemon does not see the shell's variables.
+- **`leurre verify <scan.json>`** scans again and compares with an earlier JSON report. A path is **closed** only if no path is left along the same agents; if another channel remains it is "moved". Files that could not be read make the result "not proven".
+- The hook denies `install`, `uninstall` and `verify` to agents.
+
+**Reasons.** The text a user confirms must be what is written, and removing Leurre must leave no trace in the user's files.
+
+**Rejected alternatives.**
+- Rewriting the JSON with `encoding/json`: reorders and reformats the user's file.
+- A `--yes` option: an agent could use it.
+- Changing permissions or MCP servers for the user: `leurre scan` says what to change; `verify` checks it.
+
+**Consequences.**
+- Backups can hold the user's secrets, as the original file does; they have the same protection as the master key file.
+- In standard mode the binary and the units belong to the user: an agent that gets past the hook can replace them (R1).
+- Needs systemd user services; without them, the user starts `leurre daemon` and the installation only adds the hook.
+- If the daemon is stopped, `uninstall` cannot tell whether trap files are on.
+
+---
+
 ## Verifications performed (December 18, 2026; Claude Code hooks: December 21, 2026)
 
 | Point | Result | Effect |

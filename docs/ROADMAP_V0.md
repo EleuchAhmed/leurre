@@ -159,10 +159,10 @@ Acceptance: §7 "Hook removed from the settings file" (L1) raises an alert (`Tes
 
 ## M12 — Hardened mode and installation
 
-- [ ] Standard install: hook entries in `~/.claude/settings.json` after explicit confirmation, with diff preview, backup and undo (rule 4)
+- [x] Standard install: hook entries in `~/.claude/settings.json` after explicit confirmation, with diff preview, backup and undo (rule 4, D35; `TestInstallUninstall`, `TestInstallRefused`, `TestApplyUndo`, `FuzzHooks`)
 - [ ] Hardened mode: `/etc/claude-code/managed-settings.d/50-leurre.json`, dedicated `leurre` user, `user_allow_other` in `/etc/fuse.conf`, each step confirmed (D7)
 - [ ] Never overwrite `managed-settings.json`; never enable `allowManagedHooksOnly` by default
-- [ ] Structural verification that a fix closes a path (Block 5)
+- [x] Structural verification that a fix closes a path (Block 5, D35: `leurre verify`; `TestVerify`, `TestCompare`)
 
 ## M13 — Vulnerable lab in CI
 
