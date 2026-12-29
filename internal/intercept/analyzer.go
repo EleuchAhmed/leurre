@@ -31,6 +31,14 @@ var failOpenTools = map[string]bool{
 // FailOpen reports whether tool may run without an analysis (D4).
 func FailOpen(tool string) bool { return failOpenTools[tool] }
 
+// writeTools put content in a file, from where it can leave later (A6).
+var writeTools = map[string]bool{"Write": true, "Edit": true, "MultiEdit": true, "NotebookEdit": true}
+
+// WaitsForCheck reports whether tool must wait for a daemon that runs but
+// does not answer in time: a flood must not let content through unchecked
+// (L15, D38). Reads and other local tools go on.
+func WaitsForCheck(tool string) bool { return writeTools[tool] || !FailOpen(tool) }
+
 // commandFields are the field names that hold a command or code to run.
 var commandFields = []string{".command", ".cmd", ".code", ".script"}
 
@@ -73,7 +81,7 @@ func (a *Analyzer) Check(ctx context.Context, req *ipc.CheckRequest) ipc.Verdict
 
 	var traps []match.TrapID
 	var trapPaths []string
-	complete := req.Complete
+	complete, late := req.Complete, false
 	for _, f := range req.Fields {
 		res, err := a.Traps.Match(ctx, f.Value)
 		if err != nil {
@@ -81,7 +89,7 @@ func (a *Analyzer) Check(ctx context.Context, req *ipc.CheckRequest) ipc.Verdict
 			// under load; anything else means matching is broken.
 			level := slog.LevelError
 			if errors.Is(err, context.DeadlineExceeded) {
-				level = slog.LevelWarn
+				level, late = slog.LevelWarn, true
 			}
 			a.Logger.Log(ctx, level, "intercept: trap matching stopped, event is incomplete",
 				"event", req.Event, "tool", req.Tool, "field", safePath(f.Path), "err", err)
@@ -117,7 +125,7 @@ func (a *Analyzer) Check(ctx context.Context, req *ipc.CheckRequest) ipc.Verdict
 		log.WarnContext(ctx, "intercept: call naming the trap files, denied")
 		a.record(Finding{Reason: ipc.ReasonTrapFile}, req)
 		return deny(ipc.ReasonTrapFile)
-	case !complete && !FailOpen(req.Tool):
+	case !complete && !FailOpen(req.Tool), late && WaitsForCheck(req.Tool):
 		log.InfoContext(ctx, "intercept: tool call not fully analyzed, denied")
 		a.record(Finding{Reason: ipc.ReasonIncomplete}, req)
 		return deny(ipc.ReasonIncomplete)

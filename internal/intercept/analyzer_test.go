@@ -300,3 +300,20 @@ func TestSafePath(t *testing.T) {
 		}
 	}
 }
+
+// TestLateAnalysis: out of time, a write waits like the outbound tools (D38);
+// one that is only too large still goes on (D25).
+func TestLateAnalysis(t *testing.T) {
+	t.Parallel()
+	past, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	a, _ := newAnalyzer(t)
+	for tool, want := range map[string]ipc.Reason{"Write": ipc.ReasonIncomplete, "Edit": ipc.ReasonIncomplete, "Bash": ipc.ReasonIncomplete, "Read": "", "Agent": ""} {
+		if got := a.Check(past, preReq(tool, true, field("tool_input.content", "x"))); got.Reason != want {
+			t.Errorf("%s, late: %+v, want reason %q", tool, got, want)
+		}
+	}
+	if got := a.Check(t.Context(), preReq("Write", false, field("tool_input.content", "x"))); got.Decision != ipc.DecisionNone {
+		t.Errorf("large write: %+v", got)
+	}
+}

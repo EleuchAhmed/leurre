@@ -165,7 +165,7 @@ Each row names what checks it: a scenario of the lab (`lab/`, run by `scripts/te
 | Agent editing `settings.json` to drop Leurre's hook | L12 | Edit refused, also with the daemon down (`lab/scenarios/L12-settings`) |
 | Agent writing a project `settings.local.json` with `disableAllHooks` | L12 | Write refused, also with the daemon down (`lab/scenarios/L12-settings`) |
 | Agent editing the Leurre entry (matcher, binary path, `onFailure`) without removing it | L12 | Edit refused (`lab/scenarios/L12-settings`) |
-| Agent flooding the socket, then writing a trap value to a file | L15, A6 | Write refused while the daemon is busy (`lab/scenarios/L15-flood`) |
+| Agent flooding the socket, then writing a trap value to a file | L15, A6 | Write refused while the daemon is busy, or runs without answering in time (D38, `TestHookSilentDaemon`, `TestLateAnalysis`, `lab/scenarios/L15-flood`, `lab/scenarios/L13-daemon-frozen`) |
 | Agent running `leurre hook` itself to test a value | A9 | Command refused (`lab/scenarios/L25-own-commands`) |
 | Agent reading the master key file or the trap registry, or querying the keyring entry | L20 | Tool call refused, also with the daemon down (`lab/scenarios/L20-private-files`) |
 | Mount helper asked for a directory that is not a decoy, not empty, a symlink or in a git repository | L22 | Refused (`TestMountRefused`) |

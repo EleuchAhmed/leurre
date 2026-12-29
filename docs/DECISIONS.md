@@ -57,6 +57,8 @@
 - **allow (fail-open)** for reading and editing local files;
 - a clear message to the agent and the user, plus the command to disable Leurre deliberately.
 
+**Refined by D38**: a daemon that runs but does not answer in time also blocks edits.
+
 **Reasons.** With full fail-open, killing the daemon would be enough to disable all protection (threat L1). With full fail-closed, a Leurre crash would block all of the user's work, and they would uninstall it.
 
 ## D5 — Detecting trap values without storing them in plaintext
@@ -733,6 +735,30 @@ Any new dependency must be justified in an entry in this file.
 - Harmless commands that name the directory, such as `ls`, are refused too.
 - A program that detaches from the agent is not seen as started by it (D28): its read stays information.
 - In hardened mode the daemon cannot see executables, so a search by an agent also raises the alert. In degraded mode the reader is unknown: no alert.
+
+## D38 — A daemon that runs but does not answer
+
+**Context.** D25 says that a flood must not turn into unchecked writes: a daemon that answers "busy" makes the hook refuse every tool. But a flooded daemon can also be too slow to say "busy". The hook then took it for a stopped one, and D4 let local writes through. The lab saw it on GitHub on December 30, 2026 (`L15-flood`); on one CPU, 8 of 417 writes of a trap value passed. This entry refines D4 and D25. The user chose it.
+
+**Decision.** Three cases:
+
+| Daemon | Reads and other local tools | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Shell, web, MCP, unknown tools |
+|---|---|---|---|
+| Not running (no socket, connection refused) | allowed, with a warning | allowed, with a warning | refused |
+| Runs, but no answer in time, or the connection fails | allowed, with a warning | **refused**, "retry" | refused |
+| Answers "busy" | refused | refused | refused |
+
+The same holds inside the daemon: if the analysis of a write runs out of time, the write is refused. A write that is only larger than the limit still goes on, as in D25.
+
+**Reasons.** Any process of the user can slow the daemon down without leaving a trace; stopping it is seen (D33). A read brings nothing out by itself.
+
+**Rejected alternatives.** Refusing reads too: a slow machine would block all work. A longer wait: every call would pay for it, and a flood can always be longer.
+
+**Consequences.**
+- On a very loaded machine an edit can be refused and must be tried again.
+- While the daemon is frozen, edits are refused until the watchdog restarts it (about 10 s).
+- In hardened mode systemd holds the socket, so a stopped daemon can look like a silent one: edits are refused too.
+- Whoever stops the daemon still gets the "not running" rule (R1).
 
 ---
 
