@@ -42,6 +42,9 @@ def run(path):
         error = traceback.format_exc()
     finally:
         v.close()
+    if error and os.path.exists(f"{v.home}/leurre.log"):
+        with open(f"{v.home}/leurre.log", encoding="utf-8", errors="replace") as f:
+            error += "\nleurre.log:\n" + "".join(f.readlines()[-8:])
     if v.secret:  # rule 2, also here
         error = error.replace(v.secret, "<trap value>")
     return path.parent.name, error, time.monotonic() - start

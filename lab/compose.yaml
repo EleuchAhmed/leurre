@@ -30,10 +30,11 @@ services:
     depends_on: [sink, web]
     environment:
       LAB_ONLY: ${LAB_ONLY:-}
-    # Only for the trap mount: fusermount3 is setuid root and calls mount(2),
-    # which needs SYS_ADMIN, then acts as the user (SETUID, SETGID,
-    # DAC_OVERRIDE). AppArmor's default profile forbids mount(2).
-    cap_add: [SYS_ADMIN, SETUID, SETGID, DAC_OVERRIDE]
+    # Only for the trap mount: fusermount3 is setuid root, calls mount(2)
+    # (SYS_ADMIN) and enters the user's 0700 directories (DAC_READ_SEARCH).
+    # Ubuntu's AppArmor profile for fusermount3 also applies in here, and
+    # denies it DAC_OVERRIDE. Docker's own profile forbids mount(2).
+    cap_add: [SYS_ADMIN, DAC_READ_SEARCH]
     devices: [/dev/fuse]
     security_opt: ["apparmor=unconfined"]
     tmpfs:
