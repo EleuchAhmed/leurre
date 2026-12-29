@@ -105,6 +105,7 @@ The full output also lists what Leurre could not see. Use `--format markdown` fo
 - It cannot see AIs that run only in the cloud, only their local configuration.
 - It does not protect against malware already installed.
 - It does not recognize a trap value hidden with an encoding it does not know.
+- It does not stop a command that reads a trap without naming it and sends it at once: it reports it.
 - It does not guarantee the absence of leaks: it reduces and measures the risk.
 
 ## Roadmap

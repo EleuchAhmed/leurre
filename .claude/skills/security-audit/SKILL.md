@@ -16,7 +16,7 @@ disable-model-invocation: true
 ## 2. Context to give the scan
 Leurre's security model is already written down: use it, do not let the plugin invent another one.
 - The 10 non-negotiable rules in `CLAUDE.md`.
-- `docs/THREAT_MODEL.md`: actors M1–M6, threats A1–A9 and L1–L13, accepted risks R1–R4 (accepted risks are **not** findings). The most important attacker is **M3: a manipulated agent running as the same user**, plus **hostile config files and hook payloads** (L4).
+- `docs/THREAT_MODEL.md`: actors M1–M6, threats A1–A9 and L1–L13, accepted risks R1–R5 (accepted risks are **not** findings). The most important attacker is **M3: a manipulated agent running as the same user**, plus **hostile config files and hook payloads** (L4).
 - `docs/DECISIONS.md` D3 (socket), D4 (fail behavior), D5 (HMAC windows), D6 (FUSE), D7 (hardened mode), D8 (storage).
 - Do **not** use the plugin's `threat-model` skill to write a threat model: `docs/THREAT_MODEL.md` is the only one and changes through `/threat-model-update`.
 

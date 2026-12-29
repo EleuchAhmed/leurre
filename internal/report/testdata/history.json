@@ -22,31 +22,36 @@
     {
       "id": 2,
       "time": "2026-12-26T10:01:00Z",
-      "kind": "tamper_in_call"
+      "kind": "trap_file_in_call"
     },
     {
       "id": 3,
       "time": "2026-12-26T10:02:00Z",
-      "kind": "incomplete_call"
+      "kind": "tamper_in_call"
     },
     {
       "id": 4,
       "time": "2026-12-26T10:03:00Z",
-      "kind": "trap_in_response"
+      "kind": "incomplete_call"
     },
     {
       "id": 5,
       "time": "2026-12-26T10:04:00Z",
-      "kind": "image_in_response"
+      "kind": "trap_in_response"
     },
     {
       "id": 6,
       "time": "2026-12-26T10:05:00Z",
-      "kind": "incomplete_response"
+      "kind": "image_in_response"
     },
     {
       "id": 7,
       "time": "2026-12-26T10:06:00Z",
+      "kind": "incomplete_response"
+    },
+    {
+      "id": 8,
+      "time": "2026-12-26T10:07:00Z",
       "kind": "trap_read",
       "traps": [
         "t-bbbbbbbbbb"
@@ -65,118 +70,138 @@
       }
     },
     {
-      "id": 8,
-      "time": "2026-12-26T10:07:00Z",
-      "kind": "hooks_lost"
-    },
-    {
       "id": 9,
       "time": "2026-12-26T10:08:00Z",
-      "kind": "hooks_restored"
+      "kind": "trap_read_by_agent",
+      "traps": [
+        "t-bbbbbbbbbb"
+      ],
+      "reader": {
+        "class": "agent",
+        "agent": "codex",
+        "chain": [
+          {
+            "pid": 7,
+            "name": "cat\u001b[2J\n",
+            "exe": "/usr/bin/cat"
+          }
+        ],
+        "partial": true
+      }
     },
     {
       "id": 10,
       "time": "2026-12-26T10:09:00Z",
-      "kind": "hooks_disabled"
+      "kind": "hooks_lost"
     },
     {
       "id": 11,
       "time": "2026-12-26T10:10:00Z",
-      "kind": "config_changed"
+      "kind": "hooks_restored"
     },
     {
       "id": 12,
       "time": "2026-12-26T10:11:00Z",
-      "kind": "traps_lost"
+      "kind": "hooks_disabled"
     },
     {
       "id": 13,
       "time": "2026-12-26T10:12:00Z",
-      "kind": "traps_disabled"
+      "kind": "config_changed"
     },
     {
       "id": 14,
       "time": "2026-12-26T10:13:00Z",
-      "kind": "traps_renewed"
+      "kind": "traps_lost"
     },
     {
       "id": 15,
       "time": "2026-12-26T10:14:00Z",
-      "kind": "history_lost"
+      "kind": "traps_disabled"
     },
     {
       "id": 16,
       "time": "2026-12-26T10:15:00Z",
-      "kind": "not_running"
+      "kind": "traps_renewed"
     },
     {
       "id": 17,
       "time": "2026-12-26T10:16:00Z",
-      "kind": "server_added"
+      "kind": "history_lost"
     },
     {
       "id": 18,
       "time": "2026-12-26T10:17:00Z",
-      "kind": "server_changed"
+      "kind": "not_running"
     },
     {
       "id": 19,
       "time": "2026-12-26T10:18:00Z",
-      "kind": "server_removed"
+      "kind": "server_added"
     },
     {
       "id": 20,
       "time": "2026-12-26T10:19:00Z",
-      "kind": "extension_added"
+      "kind": "server_changed"
     },
     {
       "id": 21,
       "time": "2026-12-26T10:20:00Z",
-      "kind": "extension_removed"
+      "kind": "server_removed"
     },
     {
       "id": 22,
       "time": "2026-12-26T10:21:00Z",
-      "kind": "hooks_changed"
+      "kind": "extension_added"
     },
     {
       "id": 23,
       "time": "2026-12-26T10:22:00Z",
-      "kind": "permissions_changed"
+      "kind": "extension_removed"
     },
     {
       "id": 24,
       "time": "2026-12-26T10:23:00Z",
-      "kind": "user_memory_changed"
+      "kind": "hooks_changed"
     },
     {
       "id": 25,
       "time": "2026-12-26T10:24:00Z",
-      "kind": "memory_changed"
+      "kind": "permissions_changed"
     },
     {
       "id": 26,
       "time": "2026-12-26T10:25:00Z",
-      "kind": "agent_added"
+      "kind": "user_memory_changed"
     },
     {
       "id": 27,
       "time": "2026-12-26T10:26:00Z",
-      "kind": "agent_version"
+      "kind": "memory_changed"
     },
     {
       "id": 28,
       "time": "2026-12-26T10:27:00Z",
-      "kind": "path_high"
+      "kind": "agent_added"
     },
     {
       "id": 29,
       "time": "2026-12-26T10:28:00Z",
-      "kind": "path_added"
+      "kind": "agent_version"
     },
     {
       "id": 30,
       "time": "2026-12-26T10:29:00Z",
+      "kind": "path_high"
+    },
+    {
+      "id": 31,
+      "time": "2026-12-26T10:30:00Z",
+      "kind": "path_added"
+    },
+    {
+      "id": 32,
+      "time": "2026-12-26T10:31:00Z",
       "kind": "not_recorded",
       "count": 12,
       "clipped": true
@@ -201,6 +226,10 @@
     {
       "id": "R4",
       "text": "Without FUSE, and on macOS and Windows, the program that read a trap file is not known."
+    },
+    {
+      "id": "R5",
+      "text": "A command that reads a trap without naming it, and sends it at once, is reported, not stopped."
     }
   ]
 }

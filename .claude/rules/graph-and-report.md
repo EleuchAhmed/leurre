@@ -20,7 +20,7 @@ paths:
 - Formats: text (terminal), **JSON with a versioned schema** (`"schema_version"`), masked Markdown, SARIF (for repository configs).
 - Masked by default: never a secret value, never a trap value (trap IDs only), no usernames or hostnames in the shareable Markdown.
 - **Honest results (rule 10)**:
-  - every report lists the blind spots and accepted risks that apply (THREAT_MODEL §6, R1–R4: standard-mode disabling, server-side tools, novel encodings, unattributed reads), plus the degraded modes in effect (no FUSE, no keyring, hook inactive);
+  - every report lists the blind spots and accepted risks that apply (THREAT_MODEL §6, R1–R5: standard-mode disabling, server-side tools, novel encodings, unattributed reads), plus the degraded modes in effect (no FUSE, no keyring, hook inactive);
   - "possible" and "observed" are visually and structurally distinct;
   - a rate always comes with its **exact Clopper-Pearson 95% interval**; 0 out of n is shown as "≤ x%", never "0%".
 - Golden-file tests for each format; a test that fails if a fake secret or trap value seeded in the input appears in any output.

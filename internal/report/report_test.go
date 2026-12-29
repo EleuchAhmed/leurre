@@ -283,7 +283,7 @@ func sampleHistory() History {
 		switch k {
 		case store.KindTrapInCall:
 			e.Details = store.Details{Agent: "claude-code", Hook: "pre-tool-use", Tool: "Bash", Traps: []string{"t-aaaaaaaaaa"}, Fields: []string{"tool_input.command"}}
-		case store.KindTrapRead:
+		case store.KindTrapRead, store.KindTrapReadByAgent:
 			e.Details = store.Details{Traps: []string{"t-bbbbbbbbbb"}, Reader: &store.Reader{Class: "agent", Agent: "codex", Partial: true, Chain: []store.Process{{PID: 7, Name: "cat\x1b[2J\n", Exe: "/usr/bin/cat"}}}}
 		case store.KindNotRecorded:
 			e.Details = store.Details{Count: 12, Clipped: true}

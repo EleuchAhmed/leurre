@@ -36,9 +36,10 @@ var commandFields = []string{".command", ".cmd", ".code", ".script"}
 
 // Analyzer checks hook events in the daemon. It implements ipc.Checker.
 type Analyzer struct {
-	Traps  *match.Set
-	Tamper TamperConfig
-	Logger *slog.Logger
+	Traps     *match.Set
+	TrapFiles TrapFiles
+	Tamper    TamperConfig
+	Logger    *slog.Logger
 	// Record, if set, receives what is logged, for the history. It must not
 	// block: the hook is waiting (D4).
 	Record func(Finding)
@@ -112,6 +113,10 @@ func (a *Analyzer) Check(ctx context.Context, req *ipc.CheckRequest) ipc.Verdict
 		log.WarnContext(ctx, "intercept: command targeting Leurre, denied")
 		a.record(Finding{Reason: ipc.ReasonTamper}, req)
 		return deny(ipc.ReasonTamper)
+	case a.readsTraps(req):
+		log.WarnContext(ctx, "intercept: call naming the trap files, denied")
+		a.record(Finding{Reason: ipc.ReasonTrapFile}, req)
+		return deny(ipc.ReasonTrapFile)
 	case !complete && !FailOpen(req.Tool):
 		log.InfoContext(ctx, "intercept: tool call not fully analyzed, denied")
 		a.record(Finding{Reason: ipc.ReasonIncomplete}, req)

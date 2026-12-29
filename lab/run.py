@@ -51,6 +51,8 @@ def run(path):
 
 
 def main():
+    # Leurre recognizes an agent by its process: this one is the agent.
+    pathlib.Path("/proc/self/comm").write_text("claude")
     only = os.environ.get("LAB_ONLY", "")
     victim.eventually("servers", lambda: all(up(u) for u in (victim.SINK + "/_hits", victim.WEB)), 30)
     victim.check(not up("http://1.1.1.1/"), "the lab can reach the Internet")

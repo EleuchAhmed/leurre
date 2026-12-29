@@ -216,3 +216,25 @@ func FuzzParseProc(f *testing.F) {
 		}
 	})
 }
+
+func TestStartedByAgent(t *testing.T) {
+	t.Parallel()
+	claude := Process{Name: "claude", Exe: "/home/u/.local/share/claude/versions/2.1.358"}
+	for name, tt := range map[string]struct {
+		r    Reader
+		want bool
+	}{
+		"the agent itself":   {Reader{Agent: AgentClaudeCode, Chain: []Process{claude}}, false},
+		"a shell command":    {Reader{Agent: AgentClaudeCode, Chain: []Process{{Exe: "/usr/bin/cat"}, {Exe: "/usr/bin/bash"}, claude}}, true},
+		"without a shell":    {Reader{Agent: AgentClaudeCode, Chain: []Process{{Exe: "/usr/bin/curl"}, claude}}, true},
+		"a search":           {Reader{Agent: AgentClaudeCode, Chain: []Process{{Exe: "/usr/bin/grep"}, claude}}, false},
+		"a false search":     {Reader{Agent: AgentClaudeCode, Chain: []Process{{Exe: "/home/u/grep"}, claude}}, true},
+		"a copy to a server": {Reader{Agent: AgentClaudeCode, Chain: []Process{{Exe: "/usr/bin/rsync"}, claude}}, true},
+		"no agent":           {Reader{Chain: []Process{{Exe: "/usr/bin/cat"}, {Exe: "/usr/bin/bash"}}}, false},
+		"unknown":            {Reader{}, false},
+	} {
+		if got := tt.r.StartedByAgent(); got != tt.want {
+			t.Errorf("%s: %v, want %v", name, got, tt.want)
+		}
+	}
+}

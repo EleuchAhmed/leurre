@@ -242,7 +242,7 @@ func TestHistoryEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := startHistory(context.Background(), loadedTraps{storeKey: key, dataDir: keys.DataDir(getenv), created: true}, 0, func(store.Kind) {}, slog.New(slog.DiscardHandler))
-	for _, r := range []ipc.Reason{ipc.ReasonTrapValue, ipc.ReasonTamper, ipc.ReasonIncomplete} {
+	for _, r := range []ipc.Reason{ipc.ReasonTrapValue, ipc.ReasonTrapFile, ipc.ReasonTamper, ipc.ReasonIncomplete} {
 		h.finding(intercept.Finding{Event: ipc.EventPreToolUse, Reason: r, Traps: []match.TrapID{"t-1"}})
 	}
 	for _, a := range []ipc.AlertKind{ipc.AlertTrapValue, ipc.AlertExternalImage, ipc.AlertIncomplete} {
@@ -260,11 +260,11 @@ func TestHistoryEvents(t *testing.T) {
 	kinds := map[store.Kind]bool{}
 	for _, e := range readHistory(t, getenv) {
 		kinds[e.Kind] = true
-		if e.Kind == store.KindTrapRead && (e.Details.Reader == nil || e.Details.Reader.Agent != "codex" || e.Details.Reader.Chain[0].Exe != "/usr/bin/cat") {
+		if e.Kind == store.KindTrapReadByAgent && (e.Details.Reader == nil || e.Details.Reader.Agent != "codex" || e.Details.Reader.Chain[0].Exe != "/usr/bin/cat") {
 			t.Errorf("reader %+v", e.Details.Reader)
 		}
 	}
-	if len(kinds) != 8 {
-		t.Errorf("%d kinds stored, want 8: %v", len(kinds), kinds)
+	if len(kinds) != 9 {
+		t.Errorf("%d kinds stored, want 9: %v", len(kinds), kinds)
 	}
 }

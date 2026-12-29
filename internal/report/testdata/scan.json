@@ -304,6 +304,10 @@
     {
       "id": "R4",
       "text": "Without FUSE, and on macOS and Windows, the program that read a trap file is not known."
+    },
+    {
+      "id": "R5",
+      "text": "A command that reads a trap without naming it, and sends it at once, is reported, not stopped."
     }
   ]
 }

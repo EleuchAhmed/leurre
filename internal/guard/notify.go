@@ -32,6 +32,8 @@ const (
 var alerts = map[store.Kind]string{
 	store.KindTrapInCall:        "An AI agent tried to use a trap value. Leurre blocked the call." + seeMore,
 	store.KindTrapInResponse:    "A trap value was in an AI agent's response. It was detected, not prevented." + seeMore,
+	store.KindTrapFileInCall:    "An AI agent tried to use Leurre's trap files. Leurre blocked the call." + seeMore,
+	store.KindTrapReadByAgent:   "A program started by an AI agent read a trap file. It was not blocked." + seeMore,
 	store.KindTamperInCall:      "An AI agent ran a command against Leurre. Leurre blocked it." + seeMore,
 	store.KindHooksLost:         "Leurre's hook was removed or changed in Claude Code's settings. Calls may not be checked." + seeMore,
 	store.KindHooksDisabled:     "A project switches off every Claude Code hook, including Leurre's." + seeMore,
