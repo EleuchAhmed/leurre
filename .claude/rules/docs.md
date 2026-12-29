@@ -13,5 +13,5 @@ paths:
 - `docs/THREAT_MODEL.md`: IDs (H, B, M, A, L, R) are stable. Never renumber; append new IDs. A new feature that adds attack surface adds or updates rows **and** a CI scenario in §7. Use `/threat-model-update`.
 - Verified third-party behavior goes in the "Verifications performed" table of `DECISIONS.md` with the date and source. Unverified points go in "Still open".
 - Honest results (rule 10) apply to docs too: distinguish "possible" from "observed", state blind spots, never claim a 0% rate without an interval.
-- The README describes goals as goals until they ship ("Status: in design").
+- The README describes goals as goals until they ship: mark them *(planned)*.
 - Never document `curl | bash` installs (D17).

@@ -52,10 +52,11 @@ install -D -m 755 leurre ~/.local/bin/leurre
 ~/.local/bin/leurre install --dry-run   # shows the changes and stops
 ~/.local/bin/leurre install             # asks before each change
 ~/.local/bin/leurre traps enable        # places the trap files, after confirmation
-~/.local/bin/leurre status
+systemctl --user restart leurre         # the daemon serves them from its next start
+~/.local/bin/leurre status              # "files: on" and "hook: on" are what you want
 ```
 
-Undo with `leurre traps disable`, then `leurre uninstall`.
+Undo with `leurre traps disable`, then `leurre uninstall`. For now, `traps disable` also records a "TAMPERING" event in `leurre history`: if you ran it yourself, ignore that event.
 
 In this standard mode, a manipulated AI can still switch Leurre off: Leurre tries to detect it, but cannot prevent it. **Hardened mode** runs the daemon as a separate system user, out of the AI's reach:
 
