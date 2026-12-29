@@ -52,7 +52,8 @@ install -D -m 755 leurre ~/.local/bin/leurre
 ~/.local/bin/leurre install --dry-run   # shows the changes and stops
 ~/.local/bin/leurre install             # asks before each change
 ~/.local/bin/leurre traps enable        # places the trap files, after confirmation
-~/.local/bin/leurre status
+systemctl --user restart leurre         # the daemon serves them from its next start
+~/.local/bin/leurre status              # "files: on" and "hook: on" are what you want
 ```
 
 Undo with `leurre traps disable`, then `leurre uninstall`.

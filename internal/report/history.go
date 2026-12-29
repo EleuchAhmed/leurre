@@ -67,6 +67,7 @@ var kindText = map[store.Kind]string{
 	store.KindHooksDisabled:      "WARNING   project that switches hooks off",
 	store.KindConfigChanged:      "WARNING   Leurre's configuration changed",
 	store.KindTrapsLost:          "TAMPERING trap files stopped working",
+	store.KindTrapsDisabled:      "CHANGED   trap files turned off",
 	store.KindTrapsRenewed:       "TAMPERING trap registry lost, new values made",
 	store.KindHistoryLost:        "TAMPERING history lost, new one started",
 	store.KindNotRunning:         "MISSING   Leurre was not running",

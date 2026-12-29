@@ -13,23 +13,24 @@ Events since 2026-12-25
   2026-12-26 10:09:00  WARNING   project that switches hooks off
   2026-12-26 10:10:00  WARNING   Leurre's configuration changed
   2026-12-26 10:11:00  TAMPERING trap files stopped working
-  2026-12-26 10:12:00  TAMPERING trap registry lost, new values made
-  2026-12-26 10:13:00  TAMPERING history lost, new one started
-  2026-12-26 10:14:00  MISSING   Leurre was not running
-  2026-12-26 10:15:00  NEW       MCP server
-  2026-12-26 10:16:00  CHANGED   MCP server
-  2026-12-26 10:17:00  CHANGED   MCP server removed
-  2026-12-26 10:18:00  NEW       plugin or connector
-  2026-12-26 10:19:00  CHANGED   plugin or connector removed
-  2026-12-26 10:20:00  CHANGED   hooks of an agent
-  2026-12-26 10:21:00  CHANGED   permissions or settings of an agent
-  2026-12-26 10:22:00  WARNING   instructions for every session
-  2026-12-26 10:23:00  CHANGED   memory or project instructions
-  2026-12-26 10:24:00  NEW       AI agent
-  2026-12-26 10:25:00  CHANGED   version of an agent
-  2026-12-26 10:26:00  WARNING   leak path that needs no click
-  2026-12-26 10:27:00  CHANGED   possible leak path
-  2026-12-26 10:28:00  MISSING   events not recorded · 12 event(s) · shortened
+  2026-12-26 10:12:00  CHANGED   trap files turned off
+  2026-12-26 10:13:00  TAMPERING trap registry lost, new values made
+  2026-12-26 10:14:00  TAMPERING history lost, new one started
+  2026-12-26 10:15:00  MISSING   Leurre was not running
+  2026-12-26 10:16:00  NEW       MCP server
+  2026-12-26 10:17:00  CHANGED   MCP server
+  2026-12-26 10:18:00  CHANGED   MCP server removed
+  2026-12-26 10:19:00  NEW       plugin or connector
+  2026-12-26 10:20:00  CHANGED   plugin or connector removed
+  2026-12-26 10:21:00  CHANGED   hooks of an agent
+  2026-12-26 10:22:00  CHANGED   permissions or settings of an agent
+  2026-12-26 10:23:00  WARNING   instructions for every session
+  2026-12-26 10:24:00  CHANGED   memory or project instructions
+  2026-12-26 10:25:00  NEW       AI agent
+  2026-12-26 10:26:00  CHANGED   version of an agent
+  2026-12-26 10:27:00  WARNING   leak path that needs no click
+  2026-12-26 10:28:00  CHANGED   possible leak path
+  2026-12-26 10:29:00  MISSING   events not recorded · 12 event(s) · shortened
 
 WHAT IT MEANS
   An agent put a trap value in a tool call. Leurre refused the call. Nothing real was in it, but a real secret could have taken the same way.
@@ -43,7 +44,8 @@ WHAT IT MEANS
   Leurre's hook is back in Claude Code's settings, as it was.
   A project's settings switch off every hook: Leurre does not see the sessions opened in that project. Remove disableAllHooks from the file.
   Leurre's own configuration or service files changed. If it was not you, check them.
-  The trap files stopped working or could not start: unmounted, changed or deleted (`leurre traps disable` does it too). Restart the daemon to restore them.
+  The trap files stopped working or could not start: unmounted, changed or deleted. Restart the daemon to restore them.
+  The trap files were turned off with `leurre traps disable`. Trap values are still recognized. If it was not you, run `leurre traps enable`.
   The trap registry was missing or unreadable, so new trap values were made. Values read before are no longer recognized.
   The history was missing or unreadable, so a new one was started. Earlier events are lost.
   Leurre was not running for a time: a restart of the computer, a crash, or something stopped it. Nothing was checked meanwhile.

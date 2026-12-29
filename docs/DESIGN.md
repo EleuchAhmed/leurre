@@ -1,6 +1,7 @@
 # DESIGN.md — Design of Leurre (code name)
 
-> Version 0.3 — December 18, 2026. Incorporates three audits (product, technical, in-depth).
+> Version 0.4 — December 29, 2026. Incorporates three audits (product, technical, in-depth).
+> This is the target design. What does not exist yet is listed in "Not built yet" (§9).
 > Reference design document. Technical choices: `DECISIONS.md`. Threat model: `THREAT_MODEL.md`. Working rules for coding agents: `../CLAUDE.md`.
 
 ## 1. In one sentence
@@ -38,7 +39,7 @@ Removing a single element is enough to break the attack. Today, this trifecta is
 - Classify each capability into one element of the trifecta, **with its scope** (project directory ≠ home directory).
 - Compute paths, including **across AIs**.
 - Two statuses: **possible** (inferred from configs) and **observed** (confirmed by a sensor or a drill). Only an observed path can be critical.
-- Unknown MCP tools are classified automatically: marked **"assumed"**, cached, correctable.
+- Unknown MCP tools are classified automatically: marked **"assumed"**, correctable (not cached: the classification is a table lookup, D30).
 
 **Weighting (against alert fatigue).** Each element of the trifecta is weighted by its protections:
 
@@ -138,7 +139,7 @@ Details in `THREAT_MODEL.md`. Summary:
 
 ### Technical choices
 All choices are justified in **`DECISIONS.md`**. Summary:
-- **Go** (≥ 1.25, `CGO_ENABLED=0`), a single binary with subcommands (`daemon`, `hook`, `scan`, `drill`, `status`).
+- **Go** (≥ 1.25, `CGO_ENABLED=0`), a single binary with subcommands (`scan`, `verify`, `install`, `uninstall`, `status`, `history`, `traps`, `guard`, `daemon`, `hook`; `drill` in v1).
 - User daemon (`systemd --user`, `launchd`), `0600` Unix socket with client identity verification, versioned JSON. **No local HTTP server.**
 - Hook: 200 ms budget; if the daemon does not respond, **deny** for shell, web and MCP, **allow** for local reads and edits.
 - Trap values never stored in plaintext: **HMAC fingerprints of 12-character windows**, input normalized (base64, hexadecimal, URL, reversed) before comparison.
@@ -168,7 +169,7 @@ Process, file, network, tool call, response; same fields on all three operating 
 - the PID may be 0 when the reader is in another namespace (sandboxed agent, container); the event is kept, marked "unknown reader";
 - FUSE gives a thread identifier, which must be converted into a process;
 - the daemon must never read its own mounts (deadlock risk);
-- if the daemon crashes, the FUSE connection is aborted so as not to block reading programs.
+- if the daemon crashes, the kernel aborts the FUSE connection, so reading programs are not blocked (D27).
 
 ### Collectors
 - One YAML definition per AI, versioned and tested with real sample configs per version.
@@ -190,12 +191,13 @@ Go repository layout (the same as in `CLAUDE.md`):
 
 ```
 leurre/
-├── cmd/leurre/          # single entry point: daemon, hook, scan, drill, status
+├── cmd/leurre/          # single entry point, all subcommands
 ├── internal/
 │   ├── collectors/      # reading AI, MCP, hook, permission and sandbox configs
 │   ├── definitions/     # loading and validating YAML definitions
 │   ├── graph/           # trifecta, scopes, weighting, possible / observed paths
 │   ├── traps/           # trap files (FUSE), trap values, placements, identifiers
+│   ├── keys/            # master key and subkeys (D26)
 │   ├── match/           # normalization + HMAC fingerprints of 12-character windows
 │   ├── intercept/       # hooks (Claude Code, Codex), response analysis, transcripts
 │   ├── ipc/             # Unix socket, versioned JSON protocol, client verification
@@ -206,10 +208,12 @@ leurre/
 │   ├── guard/           # heartbeat, fingerprints, anti-tampering
 │   ├── explain/         # explanation texts from structured results
 │   ├── report/          # text, JSON, masked Markdown, SARIF outputs
-│   └── store/           # SQLite + encryption of sensitive fields
+│   ├── store/           # SQLite + encryption of sensitive fields
+│   └── system/          # hardened mode description and paths (D36)
 ├── definitions/         # one YAML definition per AI (community contributions)
 ├── testdata/            # real sample configs per agent and per version
-├── lab/                 # vulnerable lab (Docker Compose) used by CI
+├── packaging/           # systemd units, embedded in the binary
+├── lab/                 # vulnerable lab (Docker Compose) used by CI — not created yet (M13)
 └── docs/
 ```
 
@@ -233,11 +237,24 @@ leurre/
 
 | Version | Content | OS |
 |---|---|---|
-| v0 | Weighted map, FUSE trap files, trap values, Claude Code hooks, response and transcript analysis, drift, anti-tampering | Linux (macOS: config reading only) |
+| v0 | Weighted map, FUSE trap files, trap values, Claude Code hooks, response analysis, drift, anti-tampering, hardened mode | Linux (macOS: config reading only) |
 | v1 | Dry-run drills on Claude Code and Codex, local MCP proxy, circuit breaker | Linux + macOS |
 | v2 | Desktop apps, AI browsers, Windows (ProjFS route), GUI | All |
 
-`leurre scan` output is shareable, with no secrets at all.
+`leurre scan` holds no secret value in any format. Only the Markdown format is made to be shared: text and JSON keep the names of projects and servers (D32).
+
+### Not built yet (December 29, 2026)
+
+| Part of this design | State |
+|---|---|
+| Vulnerable lab (§8) and measured false-alert rate | Not started (M13), the last v0 milestone |
+| Signed releases, SBOM, provenance, packages (§4, D17) | Not started: Leurre is built from source |
+| Fake profile inside a real file (Block 2) | Not started |
+| Reading transcripts after the fact (Block 3) | Not started; only `last_assistant_message` is read (D20) |
+| Codex and Cursor hooks (Block 3) | Not started; Codex is scanned only |
+| Explanations by a local model, `--explain` (D13) | Not started, optional |
+| Drills, MCP proxy, pausing a program (Blocks 3, 4, 6) | v1; `leurre drill` answers "not implemented yet" |
+| OpenSSF Scorecard and Renovate (D18) | Not set up |
 
 ## 10. Out of scope
 
@@ -253,7 +270,7 @@ leurre/
 - [ ] Final name (international, available on GitHub).
 - [ ] Check each vendor's terms of use for automated drills.
 - [x] Verification of technical points: done on December 18, 2026 (table at the end of `DECISIONS.md`).
-- [ ] Three points remain to be confirmed by a real test (end of `DECISIONS.md`).
+- [ ] Some points remain to be confirmed by a real test ("Still open", end of `DECISIONS.md`).
 
 ## 12. Glossary
 

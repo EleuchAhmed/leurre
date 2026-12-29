@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -473,16 +474,22 @@ func TestServerConnectionCap(t *testing.T) {
 	}
 }
 
+// TestServerConcurrentClients: every call gets its own answer. There is a slot
+// for every call: a server frees a slot a moment after the client has its
+// answer, so with fewer, a loaded machine rightly answers busy.
 func TestServerConcurrentClients(t *testing.T) {
 	t.Parallel()
+	const clients, calls = 64, 5
 	p := testPaths(t)
-	startServer(t, p, &Server{MaxConns: 64})
+	startServer(t, p, &Server{MaxConns: clients * calls})
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
 	var wg sync.WaitGroup
 	var failures atomic.Int32
-	for range 64 {
+	for range clients {
 		wg.Go(func() {
-			for range 5 {
-				if _, err := Call(callCtx(t), p.Socket, Request{Type: TypeStatus}); err != nil {
+			for range calls {
+				if _, err := Call(ctx, p.Socket, Request{Type: TypeStatus}); err != nil {
 					t.Logf("call: %v", err)
 					failures.Add(1)
 				}
@@ -492,6 +499,32 @@ func TestServerConcurrentClients(t *testing.T) {
 	wg.Wait()
 	if n := failures.Load(); n != 0 {
 		t.Fatalf("%d concurrent calls failed", n)
+	}
+}
+
+// TestAcquire: a connection over the limit waits for a slot, but not for long.
+func TestAcquire(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		freed time.Duration
+		want  bool
+	}{
+		{"freed in time", busyWait - time.Millisecond, true},
+		{"freed too late", busyWait + time.Millisecond, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) { // a fake clock
+				sem := make(chan struct{}, 1)
+				sem <- struct{}{}
+				time.AfterFunc(tt.freed, func() { <-sem })
+				if got := acquire(t.Context(), sem); got != tt.want {
+					t.Errorf("acquire = %v, want %v", got, tt.want)
+				}
+				time.Sleep(2 * busyWait)
+			})
+		})
 	}
 }
 

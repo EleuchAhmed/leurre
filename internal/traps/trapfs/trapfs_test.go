@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -269,6 +270,44 @@ func TestUnmountIsReported(t *testing.T) {
 	eventually(t, "state lost", func() bool { return s.State(t.Context()) == ipc.TrapFilesLost })
 	eventually(t, "log", func() bool { return strings.Contains(logs.String(), "possible tampering") })
 	assertDiscreet(t, cfg, dir, logs)
+}
+
+// TestTurnedOff: the user's own `leurre traps disable` is not tampering, and
+// is reported once, although removing the files raises several events.
+func TestTurnedOff(t *testing.T) {
+	t.Parallel()
+	for _, noFuse := range []bool{false, true} {
+		t.Run(map[bool]string{false: "fuse", true: "degraded"}[noFuse], func(t *testing.T) {
+			t.Parallel()
+			if !noFuse {
+				needFuse(t)
+			}
+			cfg, dir, logs := newConfig(t)
+			var off atomic.Bool
+			var lost, disabled atomic.Int32
+			cfg.NoFuse = noFuse
+			cfg.TurnedOff = off.Load
+			cfg.Lost = func() { lost.Add(1) }
+			cfg.Disabled = func() { disabled.Add(1) }
+			want := ipc.TrapFilesFuse
+			if noFuse {
+				want = ipc.TrapFilesDegraded
+			}
+			s := start(t, cfg, want)
+			off.Store(true)
+			if removed, err := Remove(t.Context(), cfg); err != nil || !removed {
+				t.Fatalf("Remove = %v, %v", removed, err)
+			}
+			eventually(t, "state off", func() bool { return s.State(t.Context()) == ipc.TrapFilesOff })
+			if err := s.Stop(t.Context()); err != nil { // no event can come after it
+				t.Fatal(err)
+			}
+			if lost.Load() != 0 || disabled.Load() != 1 || strings.Contains(logs.String(), "tampering") {
+				t.Errorf("%d losses and %d turned off, want 0 and 1", lost.Load(), disabled.Load())
+			}
+			assertDiscreet(t, cfg, dir, logs)
+		})
+	}
 }
 
 // TestAbort: cutting the connection releases readers; the next start

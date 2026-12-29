@@ -43,6 +43,10 @@ type Config struct {
 	// Lost, if set, is called once when the trap files stop working. It must
 	// not block.
 	Lost func()
+	// TurnedOff, if set, tells whether the user has turned the trap files
+	// off since Start; Disabled is then called instead of Lost.
+	TurnedOff func() bool
+	Disabled  func()
 }
 
 // Service serves the trap files until Stop.
@@ -172,17 +176,28 @@ func (s *Service) State(ctx context.Context) ipc.TrapFiles {
 		// A lazy unmount keeps the connection open while a process uses it.
 		if mounted, err := mounter.IsMounted(ctx, s.dir); err == nil && !mounted {
 			s.lost("the trap directory was unmounted")
-			return ipc.TrapFilesLost
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			return s.state
 		}
 	}
 	return st
 }
 
-// lost records that the traps no longer work, a sign of tampering (D6).
+// lost records that the traps no longer work: a sign of tampering (D6),
+// unless the user has just turned them off.
 func (s *Service) lost(what string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.stopping || s.state == ipc.TrapFilesLost {
+	if s.stopping || s.state == ipc.TrapFilesLost || s.state == ipc.TrapFilesOff {
+		return
+	}
+	if s.cfg.TurnedOff != nil && s.cfg.TurnedOff() {
+		s.state = ipc.TrapFilesOff
+		s.cfg.Logger.Info("traps: trap files turned off with `leurre traps disable`")
+		if s.cfg.Disabled != nil {
+			s.cfg.Disabled()
+		}
 		return
 	}
 	s.state = ipc.TrapFilesLost

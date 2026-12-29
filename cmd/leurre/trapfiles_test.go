@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/EleuchAhmed/leurre/internal/ipc"
+	"github.com/EleuchAhmed/leurre/internal/store"
 	"github.com/EleuchAhmed/leurre/internal/traps/trapfs"
 )
 
@@ -62,6 +63,16 @@ func (p *leurreProc) waitLog(t *testing.T, want string) string {
 	}
 	t.Fatalf("no %q in the log:\n%s", want, seen.String())
 	return ""
+}
+
+// stop ends the process as systemd does.
+func (p *leurreProc) stop(t *testing.T) {
+	t.Helper()
+	if err := p.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	p.waitLog(t, "daemon: stopped")
+	_ = p.cmd.Wait()
 }
 
 func (p *leurreProc) kill() {
@@ -204,21 +215,39 @@ func TestTrapFilesEndToEnd(t *testing.T) {
 		t.Fatal("reader still blocked after the daemon's death")
 	}
 
-	// Clean stop, then disable removes everything.
+	// Unmounting without `leurre traps disable` is tampering.
 	d = spawn(t, getenv, "daemon: listening", "daemon")
-	if err := d.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+	if err := trapfs.Unmount(t.Context(), getenv("HOME"), ipc.Paths{Socket: "/nonexistent/s"}, dir); err != nil {
 		t.Fatal(err)
 	}
-	d.waitLog(t, "daemon: stopped")
-	_ = d.cmd.Wait()
+	d.waitLog(t, "possible tampering")
+	wantStatus(t, getenv, "LOST")
+	d.stop(t)
+	if l, o := countKind(t, getenv, store.KindTrapsLost), countKind(t, getenv, store.KindTrapsDisabled); l != 1 || o != 0 {
+		t.Errorf("after an unmount: %d losses, %d turned off", l, o)
+	}
+
+	// Clean stop.
+	d = spawn(t, getenv, "daemon: listening", "daemon")
+	d.stop(t)
 	if ents, err := os.ReadDir(dir); err != nil || len(ents) != 0 {
 		t.Errorf("after a clean stop: %v %v", ents, err)
 	}
+
+	// Disable removes everything, and the running daemon does not take it
+	// for tampering.
+	d = spawn(t, getenv, "daemon: listening", "daemon")
 	if out, err := command(t, getenv, "", "traps", "disable"); err != nil || !strings.Contains(out, "removed") {
 		t.Errorf("disable: %v %s", err, out)
 	}
 	if _, err := os.Lstat(dir); err == nil {
 		t.Error("decoy directory left after disable")
+	}
+	d.waitLog(t, "trap files turned off")
+	wantStatus(t, getenv, "off")
+	d.stop(t)
+	if l, o := countKind(t, getenv, store.KindTrapsLost), countKind(t, getenv, store.KindTrapsDisabled); l != 1 || o != 1 {
+		t.Errorf("after disable: %d losses, %d turned off, want 1 (the unmount) and 1", l, o)
 	}
 	spawn(t, getenv, "daemon: listening", "daemon")
 	wantStatus(t, getenv, "off")

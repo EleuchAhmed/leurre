@@ -1,6 +1,7 @@
 # ROADMAP_V0.md: v0 build plan
 
-> Version 0.1 (December 18, 2026). This is a **plan**: every milestone below is a goal until its boxes are ticked.
+> Version 0.2 (December 29, 2026). This is a **plan**: every milestone below is a goal until its boxes are ticked.
+> **State: M0 to M12 done, M13 not started.** Audit results are at the end of this file.
 > Scope: `CLAUDE.md` "Current phase". Design: `DESIGN.md`. Choices: `DECISIONS.md`. Threats: `THREAT_MODEL.md`.
 
 ## How to use this file
@@ -110,7 +111,7 @@ Acceptance: `TestTrapFilesEndToEnd` (real helper and daemon: consent, read, daem
 - [x] `definitions/codex.yaml` with golden data (config reading; the sample is written from the documentation, not from a real installation)
 - [x] Fuzz targets for every format; §7 "Giant JSON config / looping symlink" (L4) passes
 
-Acceptance: `TestGolden`, `TestHostileFiles`, `TestHostileTOML`, `FuzzCollect`. Nothing calls the collectors yet: `leurre scan` is M7.
+Acceptance: `TestGolden`, `TestHostileFiles`, `TestHostileTOML`, `FuzzCollect`. The collectors are used by `leurre scan` (M7), the guard (M10) and drift (M11).
 
 ## M7 — Leak-path graph
 
@@ -170,3 +171,20 @@ Acceptance: §7 "Hook removed from the settings file" (L1) raises an alert (`Tes
 - [ ] One scenario per v0-relevant row of THREAT_MODEL §7 (drill rows wait for v1)
 - [ ] CI job runs the lab; 100% detection is the gate (DESIGN §8)
 - [ ] Critical false-alert rate measured and published
+
+---
+
+## Audit of December 29, 2026
+
+Checked on the code of commit `1729c13` (WSL2, Go 1.27.5):
+
+- **CI**: every job passes (Go 1.25 and stable, lint, `govulncheck`, hardened mode, fuzzing).
+- **Hardened mode**: `scripts/test-hardened.sh` passes, 0 failures.
+- **Real processes in a throwaway home**: the trap value was refused as is, in base64, hexadecimal, reversed, as a 12-character fragment, in a file write and in an MCP call; a trap value in a response was flagged; the reader of a trap file was linked to Claude Code; the value was in no log, report or data file.
+- **Not checked**: `leurre install` on a real desktop session (only its preview was run), and hooks called by a real Claude Code session (last done on December 26, 2026, D36).
+
+Fixed after the audit:
+
+- **False tampering event**: `leurre traps disable` with the daemon running was recorded as tampering. The daemon now reads the registry again when the traps go down: if the user turned them off, the status is "off" and the event `traps_disabled` (`TestTurnedOff`). It still raises an alert, in neutral words, in case an agent did it.
+- **Flaky tests on a loaded machine**: `TestHookTiming` stopped at the first overloaded answer; it now tries again for 20 s, and still fails on a machine that is overloaded all that time. `TestServerConcurrentClients` had as many slots as clients, so a slot not yet free gave a correct `busy`; it now has one per call.
+- **Messages when the daemon does not answer**: the cause and the advice were mixed in one sentence, and hardened mode named the wrong service (`TestDaemonDownMessages`).

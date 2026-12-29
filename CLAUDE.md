@@ -7,7 +7,7 @@ Leurre is an open-source security tool, written in Go, that measures how easily 
 | Need | File |
 |---|---|
 | What we are building and why | `docs/DESIGN.md` |
-| Justified technical choices (D1 to D30) and allowed dependencies | `docs/DECISIONS.md` |
+| Justified technical choices (D1 to D36) and allowed dependencies | `docs/DECISIONS.md` |
 | Threats, countermeasures, test scenarios | `docs/THREAT_MODEL.md` |
 | v0 milestones, order and acceptance criteria | `docs/ROADMAP_V0.md` |
 | Public overview | `README.md` |
@@ -37,11 +37,12 @@ If a request conflicts with these rules, stop and flag it.
 ## Repository layout
 
 ```
-cmd/leurre/          single entry point (daemon, hook, scan, drill, status)
+cmd/leurre/          single entry point (scan, verify, install, uninstall, status, history, traps, guard, daemon, hook; drill is a v1 stub)
 internal/collectors  config reading
 internal/definitions YAML definition loading
 internal/graph       trifecta, weighting, paths
 internal/traps       trap files (FUSE) and trap values
+internal/keys        master key (keyring or 0600 file) and subkeys
 internal/match       normalization + HMAC fingerprints
 internal/intercept   hooks and response analysis
 internal/ipc         Unix socket + versioned JSON protocol
@@ -51,9 +52,11 @@ internal/fixes       opt-in fixes
 internal/explain     explanation texts
 internal/report      text, JSON, masked Markdown, SARIF
 internal/store       SQLite + encryption
+internal/system      hardened mode description and paths (D36)
 definitions/         one YAML definition per AI, embedded in the binary
 testdata/            real sample configs, per agent and per version
-lab/                 vulnerable lab (Docker Compose)
+packaging/           systemd units, embedded in the binary
+lab/                 vulnerable lab (Docker Compose): not created yet, M13
 ```
 
 All code lives in `internal/`; no public package until the API is stable.

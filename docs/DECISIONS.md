@@ -1,7 +1,7 @@
 # DECISIONS.md — Leurre's technical choices
 
 > Version 0.1 — December 18, 2026. Each decision follows the format: context → decision → reasons → rejected alternatives → consequences.
-> A decision changes only through a new entry that explicitly supersedes it.
+> A decision changes only through a new entry that explicitly supersedes it. Last entry: D36 (December 26, 2026).
 
 ## Constraints that guide every choice
 
@@ -85,7 +85,7 @@
 - If the daemon dies, the directory returns an error ("transport endpoint is not connected"): this is a tampering signal, surfaced by monitoring.
 - **FUSE returns the thread identifier (TID), not the process**: the daemon converts it via the `Tgid` field of `/proc/<tid>/status` before walking up the parent chain.
 - **The daemon must never read its own mounts**: go-fuse warns that this can deadlock the program. All collectors explicitly exclude Leurre's mount points.
-- A program reading a file on a crashed FUSE mount stays blocked. If the daemon crashes, the monitoring service **aborts the FUSE connection** (`/sys/fs/fuse/connections/<n>/abort`) to release readers.
+- A program reading a file on a crashed FUSE mount stays blocked. If the daemon crashes, the monitoring service **aborts the FUSE connection** (`/sys/fs/fuse/connections/<n>/abort`) to release readers. *(Refined by D27: the kernel does it when the daemon dies.)*
 
 ## D7 — Hook installation and hardened mode
 
@@ -117,7 +117,7 @@ Rules:
 - **Never enable by default** `allowManagedHooksOnly` (Claude Code) or `allow_managed_hooks_only` (Codex): these options disable the user's personal hooks. Offered as a separate option, with an explanation.
 - In a company, remotely managed settings (admin console, MDM) **take precedence over local files**: Leurre must check that its hook is actually active (`/status` in Claude Code) and report it if it is not.
 
-**Consequences.** In hardened mode, the FUSE mount must be visible to the user: the `allow_other` option, which requires `user_allow_other` in `/etc/fuse.conf` (done during the admin step).
+**Consequences.** In hardened mode, the FUSE mount must be visible to the user: the `allow_other` option, which requires `user_allow_other` in `/etc/fuse.conf` (done during the admin step). *(Superseded by D36: neither is needed.)*
 
 ## D8 — Storage
 
@@ -302,7 +302,7 @@ Any new dependency must be justified in an entry in this file.
 - **Directory.** Created with mode `0700`. An existing one is accepted only if `lstat` shows a real directory (not a symlink), owned by the daemon's UID, with mode exactly `0700`.
 - **Single instance.** The daemon holds an exclusive `flock` on `leurre/daemon.lock` for its lifetime. With the lock held, a socket left at the path belongs to a dead daemon and is replaced; any other file type at that path is refused, never deleted.
 - **Socket mode.** `0600`, set right after `listen` (no window: the directory is already `0700`). The socket is removed on clean shutdown.
-- **Peers.** `SO_PEERCRED` UID must be the daemon's own UID or one given with `leurre daemon --allow-uid <uid>` (repeatable, hardened mode). The daemon's own UID is always accepted, because the watchdog pings the socket. A rejected peer gets one `peer_rejected` line and the connection is closed; only its UID and PID are logged.
+- **Peers.** `SO_PEERCRED` UID must be the daemon's own UID or one given with `leurre daemon --allow-uid <uid>` (repeatable, hardened mode). *(Option superseded by D36.)* The daemon's own UID is always accepted, because the watchdog pings the socket. A rejected peer gets one `peer_rejected` line and the connection is closed; only its UID and PID are logged.
 - **Protocol.** One JSON object per `\n`-terminated line, at most **512 KiB** including the newline, valid UTF-8. `"v"` is checked first, so another version is answered `unsupported_version` rather than `malformed`. Field names must match exactly (`encoding/json` alone would accept any case) and appear once; unknown fields, trailing data, unknown request types and request IDs longer than 64 characters or outside visible ASCII are rejected. In responses, error codes must be known and every printable field is plain ASCII, so a client never prints escape sequences. Error messages never echo request content. v1 request types: `ping`, `status`.
 - **Client.** `ipc.Call` **requires a context deadline** (an unbounded call could outlive the agent's hook timeout, which fails open). Before sending, it checks the socket directory (owner, mode `0700`, no symlink) and reads the **server's** `SO_PEERCRED`: the daemon must run as the expected user (the caller in standard mode; the `leurre` user in hardened mode, once its socket location is decided). It returns no error **only** when the daemon answered `ok`; a refusal (`busy`, `peer_rejected`, `internal`…) is an error too.
 - **Limits.** At most **32** connections served at once. A connection over the limit waits up to **50 ms** for a slot in its own goroutine (at most 32 such waiters, beyond that `busy` at once), so the accept loop never stalls. Each connection has a **2 s** read deadline per line, at most **16** requests and a total lifetime of **10 s**. Out of file descriptors, the accept loop backs off (5 ms to 1 s) instead of exiting. Refused connections are logged, at most once every 10 s, with their count.
@@ -329,7 +329,7 @@ Any new dependency must be justified in an entry in this file.
 - The hook (M3) must treat any `Call` error ("no runtime directory", "daemon not running", `busy`, wrong server user, timeout) as an unanswered daemon and apply D4.
 - In standard mode every process of the user is an accepted peer, including a manipulated agent. Request types added later (M3, M4) must not let a peer test whether a value is a trap (A9): they return only what the hook needs.
 - Measured (December 21, 2026, development machine): a `status` round trip including the dial takes about 0.15 ms.
-- Hardened mode is not solved by this entry: see "Still open".
+- Hardened mode is not solved by this entry: see D36.
 
 ## D25 — Claude Code hook protocol and decisions
 
@@ -469,6 +469,8 @@ Any new dependency must be justified in an entry in this file.
 - Opening a trap without reading it is reported as a read. A process given a descriptor can stay unseen if it reads only through the cache; the opener is still reported.
 - In degraded mode a crashed daemon leaves the trap files on disk until the next start; they are decoys, so nothing real is exposed.
 - One decoy directory holds all eight kinds, with names from a public list: a reader of this source can recognize it (A9).
+**Addendum (December 29, 2026, no change of meaning).** Traps that go down because the user ran `leurre traps disable` are "off", not "lost". The daemon knows it from the sealed registry, which the command changes before it unmounts. The event is `traps_disabled`, with a neutral alert: the registry does not say who ran the command.
+
 ## D29 — Definition schema and masking in the collectors
 
 **Context.** D9 and D10 chose declarative YAML definitions and bounded reading, without a schema, a way to find projects, or a rule for what may be kept of a value (M6).
@@ -543,7 +545,7 @@ Any new dependency must be justified in an entry in this file.
 **Consequences.**
 - Number, time and kind of events can be read without the key.
 - A process of the same user can still delete the file or rows: missing rows are not detected (R1, guard in M10).
-- Leak paths are not stored yet: `leurre scan` still stores nothing. Drift keeps a sealed snapshot of them (D34). Events are not linked to paths yet, so every path is still "possible" (M9).
+- Leak paths are not stored yet: `leurre scan` still stores nothing. Drift keeps a sealed snapshot of them (D34). Events are not linked to paths yet, so every path is still "possible" (M9). *(Superseded by D32: a refused call makes a path "observed".)*
 - New indirect dependencies, from SQLite: `modernc.org/libc`, `mathutil`, `memory`, `dustin/go-humanize`, `google/uuid`, `mattn/go-isatty`, `ncruces/go-strftime`, `remyoudompheng/bigfft`.
 
 **Trap registry.** Supersedes one line of D26, which moved the registry into this database: it stays in `traps.reg` (accepted by the user, December 26, 2026). It is already sealed and replaced atomically, `leurre traps` changes it while the daemon runs, and a history can be set aside without loss of protection, whereas losing the registry changes every trap value.
