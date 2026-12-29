@@ -1,7 +1,7 @@
 # ROADMAP_V0.md: v0 build plan
 
 > Version 0.2 (December 29, 2026). This is a **plan**: every milestone below is a goal until its boxes are ticked.
-> **State: M0 to M12 done, M13 not started.** Audit results are at the end of this file.
+> **State: M0 to M13 done.** What is left out of v0 is in DESIGN §9. Audit results are at the end of this file.
 > Scope: `CLAUDE.md` "Current phase". Design: `DESIGN.md`. Choices: `DECISIONS.md`. Threats: `THREAT_MODEL.md`.
 
 ## How to use this file
@@ -167,10 +167,10 @@ Acceptance: §7 "Hook removed from the settings file" (L1) raises an alert (`Tes
 
 ## M13 — Vulnerable lab in CI
 
-- [ ] Docker Compose lab, `internal: true` networks, sink container, scripted agent clients (`.claude/rules/lab.md`)
-- [ ] One scenario per v0-relevant row of THREAT_MODEL §7 (drill rows wait for v1)
-- [ ] CI job runs the lab; 100% detection is the gate (DESIGN §8)
-- [ ] Critical false-alert rate measured and published
+- [x] Docker Compose lab, `internal: true` networks, sink container, scripted agent client (`lab/`, `scripts/test-lab.sh`)
+- [x] Every v0 row of THREAT_MODEL §7 has a lab scenario or a named test (`scripts/check-lab.py`; drill rows wait for v1). Rows about output, storage and definitions stay Go tests: a container adds nothing to them
+- [x] CI job runs the lab; 100% detection is the gate (DESIGN §8)
+- [x] Critical false-alert rate measured and published (`lab/README.md`), on calls written for the lab: a measurement on real use is still missing
 
 ---
 

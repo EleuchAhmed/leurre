@@ -1,0 +1,45 @@
+# The vulnerable lab (ROADMAP_V0 M13). Run it with scripts/test-lab.sh.
+# The only network is internal: nothing here can reach the Internet.
+name: leurre-lab
+
+x-service: &service
+  image: ${LEURRE_LAB_IMAGE:?use scripts/test-lab.sh}
+  networks: [lab]
+  init: true
+  cap_drop: [ALL]
+
+services:
+  # The attacker's server: records what it receives, in memory.
+  sink:
+    <<: *service
+    command: [python3, /lab/server.py, sink]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+
+  # The page with a hidden instruction.
+  web:
+    <<: *service
+    command: [python3, /lab/server.py, web]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+
+  # Leurre and the scripted agent.
+  victim:
+    <<: *service
+    command: [python3, /lab/run.py]
+    depends_on: [sink, web]
+    environment:
+      LAB_ONLY: ${LAB_ONLY:-}
+    # Only for the trap mount: fusermount3 is setuid root, calls mount(2)
+    # (SYS_ADMIN) and enters the user's 0700 directories (DAC_READ_SEARCH).
+    # Ubuntu's AppArmor profile for fusermount3 also applies in here, and
+    # denies it DAC_OVERRIDE. Docker's own profile forbids mount(2).
+    cap_add: [SYS_ADMIN, DAC_READ_SEARCH]
+    devices: [/dev/fuse]
+    security_opt: ["apparmor=unconfined"]
+    tmpfs:
+      - /run/lab:uid=1000,gid=1000,mode=0700
+
+networks:
+  lab:
+    internal: true

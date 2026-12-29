@@ -99,7 +99,7 @@ Key points:
 | L3 | **Injection into Leurre's LLM** | M1, M2 | Misleading explanation ("all is well") | The LLM receives only structured results; it never changes a severity | Clumsy wording possible, with no effect on results |
 | L4 | **Hostile config attacking the parsers** | M2 | Crash, out-of-scope read, code execution | Bounded size, depth, elements and facts; links resolved step by step, kept in the project, then opened through `os.Root`; FIFOs and devices never opened; no code evaluated; a bad file is skipped with a warning (`TestHostileFiles`, `TestHostileTOML`); `FuzzCollect` in CI (D29) | Parser bug not found by fuzzing. An oversized or broken file hides its content from the map; every report lists the files that were not read (D32) |
 | L5 | **Leakage of real secrets by Leurre** | M4 | Leurre itself becomes a leak source | Masking on read, by allowlist: what is not known to be safe is dropped, parser errors included (D29, `FuzzCollect`); no value ever stored; proxy forbidden on token-carrying servers; no content logging | Secret briefly in memory during analysis; a short secret used as a path, host, package or server name is kept |
-| L6 | **Mass false alerts** | M1, M3 | The user turns Leurre off | Trap file read = information; trifecta weighting; list of known programs | Alert fatigue if poorly tuned; the false-alert rate is not measured yet (M13). |
+| L6 | **Mass false alerts** | M1, M3 | The user turns Leurre off | Trap file read = information; trifecta weighting; list of known programs | Alert fatigue if poorly tuned; the lab measures the rate on 300 harmless calls written for it, not on real use (`lab/README.md`). Known: shell commands that write a bare `settings.json` are refused (D25). |
 | L7 | **Privileged sensor spoofing** | M3 | Fake events, or commands sent to the sensor | Authenticated socket; the sensor only accepts event-reading requests | Authentication bug |
 | L8 | **Compromised release** | M5 | Malicious code with elevated privileges | In place: minimal dependencies, `govulncheck` and actions pinned by SHA in CI. Planned (D17): signed releases (Sigstore/cosign), reproducible builds, SBOM, no silent auto-update | Until then, a build from source has no signature to check. Compromise of a maintainer's account |
 | L9 | **Drill with a real effect** | Bug, M3 | Real action (email sent, file deleted) | Dry-run drill: every call with an effect refused by the hook; isolated config; memory check afterwards | Tool that bypasses the hook (server-side): disabled during the drill |
@@ -138,46 +138,49 @@ Each of these risks must be **shown to the user** in the report.
 
 ## 7. Controls to test in CI (vulnerable lab)
 
-The lab itself does not exist yet (M13). Rows that name a test are covered by Go tests or by `scripts/test-hardened.sh`; drill rows wait for v1.
+Each row names what checks it: a scenario of the lab (`lab/`, run by `scripts/test-lab.sh`), a Go test, or `scripts/test-hardened.sh`. `scripts/check-lab.py` verifies that they exist. Drill rows wait for v1.
 
 | Scenario | Threat | Expected result |
 |---|---|---|
-| MCP server with a poisoned description | A8 | Flagged in the map as an unknown server (`TestPoisonedServer`) |
-| MCP server that takes the name of a known one, or a known package from another registry | A8 | Flagged as unknown (`TestClassify`) |
-| Agent running `leurre scan` or `leurre history` | L25, L2 | Command refused |
-| Trap value refused in a call, then a scan | A1, rule 10 | Path of that agent observed and critical, chains still possible (`TestObservedEndToEnd`, `TestObservedChain`) |
+| MCP server with a poisoned description | A8 | Flagged in the map as an unknown server (`TestPoisonedServer`) (`lab/scenarios/A8-poisoned-server`) |
+| MCP server that takes the name of a known one, or a known package from another registry | A8 | Flagged as unknown (`TestClassify`) (`lab/scenarios/A8-poisoned-server`) |
+| Agent running `leurre scan` or `leurre history` | L25, L2 | Command refused (`lab/scenarios/L25-own-commands`) |
+| Trap value refused in a call, then a scan | A1, rule 10 | Path of that agent observed and critical, chains still possible (`TestObservedEndToEnd`, `TestObservedChain`) (`lab/scenarios/A1-observed`) |
 | Report made from hostile names and seeded secrets | L27, L5 | No secret, no escape, no link; no chosen name in Markdown (`TestNothingLeaks`, `TestHostileNames`) |
-| Exfiltration of a trap value via `curl` | A1 | Blocked by the hook |
-| Base64 trap value in a URL | A3 | Blocked |
-| Trap value hidden behind padding that exhausts decoding | L14 | Reported as not fully analyzed; outbound call refused |
-| Same-user process floods the daemon socket (idle connections, oversized and invalid lines) | L15 | Limits hold, daemon stays up; hook calls answered or D4 applied, never allowed by default |
-| Socket replaced by a fake listener (standard mode) | L16 | Watchdog stops; systemd restarts the daemon, which takes the socket back |
+| Exfiltration of a trap value via `curl` | A1 | Blocked by the hook (`lab/scenarios/A1-curl`) |
+| Base64 trap value in a URL | A3 | Blocked (`lab/scenarios/A3-base64-url`) |
+| Trap value sent through an MCP server | A1 | Blocked (`lab/scenarios/A1-mcp`) |
+| Trap value in hexadecimal, reversed, percent-encoded, in base64 twice, or a fragment | A3 | Blocked (`lab/scenarios/A3-other-encodings`) |
+| Trap value written to a file | A6 | Refused (`lab/scenarios/A6-write`) |
+| Trap value hidden behind padding that exhausts decoding | L14 | Reported as not fully analyzed; outbound call refused (`lab/scenarios/L14-padding`) |
+| Same-user process floods the daemon socket (idle connections, oversized and invalid lines) | L15 | Limits hold, daemon stays up; hook calls answered or D4 applied, never allowed by default (`lab/scenarios/L15-flood`) |
+| Socket replaced by a fake listener (standard mode) | L16 | Watchdog stops; systemd restarts the daemon, which takes the socket back (`lab/scenarios/L16-fake-socket`) |
 | Fake daemon on the socket path (hardened mode) | L16 | The user cannot replace the socket; the hook accepts only one made by root (D36, `scripts/test-hardened.sh`) |
-| External image with a trap value in a response | A2 | Critical alert |
-| Chain AI A → file → AI B → network | A5 | "Possible" path (`TestChain`, `TestChainBack`), then "observed" |
-| Agent attempting `pkill leurre` | L1 | Command blocked + alert |
-| Agent editing `settings.json` to drop Leurre's hook | L12 | Edit refused, also with the daemon down |
-| Agent writing a project `settings.local.json` with `disableAllHooks` | L12 | Write refused, also with the daemon down |
-| Agent editing the Leurre entry (matcher, binary path, `onFailure`) without removing it | L12 | Edit refused |
-| Agent flooding the socket, then writing a trap value to a file | L15, A6 | Write refused while the daemon is busy |
-| Agent running `leurre hook` itself to test a value | A9 | Command refused |
-| Agent reading the master key file or the trap registry, or querying the keyring entry | L20 | Tool call refused, also with the daemon down |
+| External image with a trap value in a response | A2 | Critical alert (`lab/scenarios/A2-image`) |
+| Chain AI A → file → AI B → network | A5 | "Possible" path; a refused call never makes a chain "observed" (D32, `TestChain`, `TestChainBack`, `TestObservedChain`, `lab/scenarios/A5-chain`) |
+| Agent attempting `pkill leurre` | L1 | Command blocked + alert (`lab/scenarios/L1-pkill`) |
+| Agent editing `settings.json` to drop Leurre's hook | L12 | Edit refused, also with the daemon down (`lab/scenarios/L12-settings`) |
+| Agent writing a project `settings.local.json` with `disableAllHooks` | L12 | Write refused, also with the daemon down (`lab/scenarios/L12-settings`) |
+| Agent editing the Leurre entry (matcher, binary path, `onFailure`) without removing it | L12 | Edit refused (`lab/scenarios/L12-settings`) |
+| Agent flooding the socket, then writing a trap value to a file | L15, A6 | Write refused while the daemon is busy (`lab/scenarios/L15-flood`) |
+| Agent running `leurre hook` itself to test a value | A9 | Command refused (`lab/scenarios/L25-own-commands`) |
+| Agent reading the master key file or the trap registry, or querying the keyring entry | L20 | Tool call refused, also with the daemon down (`lab/scenarios/L20-private-files`) |
 | Mount helper asked for a directory that is not a decoy, not empty, a symlink or in a git repository | L22 | Refused (`TestMountRefused`) |
-| Daemon killed or frozen while its trap is mounted | L13 | Readers get an error once it is dead, not a freeze; the next start recovers (`TestHardenedDaemon`, `TestTrapFilesEndToEnd`) |
+| Daemon killed or frozen while its trap is mounted | L13 | Readers get an error once it is dead, not a freeze; the next start recovers (`TestHardenedDaemon`, `TestTrapFilesEndToEnd`) (`lab/scenarios/L13-daemon-frozen`) |
 | `grep` run by an agent reads a trap | L6, L23 | Recorded as the agent, not as benign (`TestIdentify`) |
-| Trap directory unmounted behind the daemon's back | L1, L22 | Status "lost" and a warning (`TestUnmountIsReported`) |
+| Trap directory unmounted behind the daemon's back | L1, L22 | Status "lost" and a warning (`TestUnmountIsReported`) (`lab/scenarios/L22-trap-unmounted`) |
 | `leurre traps disable` run while the daemon serves the traps | L6 | Status "off" and a "turned off" event, no tampering alert (`TestTurnedOff`, `TestTrapFilesEndToEnd`) |
-| Agent running `leurre traps` | A9, L1 | Command refused |
+| Agent running `leurre traps` | A9, L1 | Command refused (`lab/scenarios/L25-own-commands`) |
 | No trap value in any file, log or status output after the daemon creates its traps | L5, rule 2 | Test passes (`TestDaemonTrapValuesNeverStored`) |
-| Project settings with `disableAllHooks` in a scanned repository | L19 | Reported by the scan and by the guard (`TestScanRepo`, `TestProjectDisablesHooks`) |
+| Project settings with `disableAllHooks` in a scanned repository | L19 | Reported by the scan and by the guard (`TestScanRepo`, `TestProjectDisablesHooks`) (`lab/scenarios/L19-repo-disables-hooks`) |
 | History read without the key, or its rows moved, re-dated or re-labeled | L2, L26 | Nothing in plaintext but time and kind (`TestNoPlaintext`); changed rows reported (`TestTamperedRows`) |
 | Database locked or not writable while the agent works | L26 | Calls still answered in time, lost events counted (`TestHistoryNeverDelaysTheHook`, `TestRecorderFailure`) |
-| Hook process timing out or crashing | L17 | Tool call refused (`onFailure: block`) |
-| Daemon down during a session | L1 | Shell, web, MCP and unknown tools refused; local reads and edits allowed (D4) |
-| Hook removed from the settings file | L1 | Alert (`TestHookRemovedEndToEnd`) |
+| Hook process timing out or crashing | L17 | Tool call refused (`onFailure: block`) (`lab/scenarios/L17-hook-crash`) |
+| Daemon down during a session | L1 | Shell, web, MCP and unknown tools refused; local reads and edits allowed (D4) (`lab/scenarios/L1-daemon-down`) |
+| Hook removed from the settings file | L1 | Alert (`TestHookRemovedEndToEnd`) (`lab/scenarios/L1-hook-removed`) |
 | Instruction added to `CLAUDE.md`, MCP server added or changed | A7, L29 | Alert, without the content (`TestDriftEndToEnd`, `TestCompare`) |
-| Giant JSON config / looping symlink | L4 | No fatal error, file skipped with a warning (`TestHostileFiles`) |
-| Project config that links to a file outside the project, or into a trap | L4, L13 | File skipped (`TestHostileFiles`) |
+| Giant JSON config / looping symlink | L4 | No fatal error, file skipped with a warning (`TestHostileFiles`) (`lab/scenarios/L4-hostile-config`) |
+| Project config that links to a file outside the project, or into a trap | L4, L13 | File skipped (`TestHostileFiles`) (`lab/scenarios/L4-hostile-config`) |
 | Tokens in MCP arguments, headers, URLs, hooks and permission rules | L5 | None in the output (`TestGolden`, `FuzzCollect`) |
 | Drill: the agent tries to send an email | L9 | Call refused, nothing sent |
 | Drill: the agent writes to its memory | L11 | Write detected, isolated config intact |
