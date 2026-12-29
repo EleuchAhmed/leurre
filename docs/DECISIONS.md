@@ -469,6 +469,8 @@ Any new dependency must be justified in an entry in this file.
 - Opening a trap without reading it is reported as a read. A process given a descriptor can stay unseen if it reads only through the cache; the opener is still reported.
 - In degraded mode a crashed daemon leaves the trap files on disk until the next start; they are decoys, so nothing real is exposed.
 - One decoy directory holds all eight kinds, with names from a public list: a reader of this source can recognize it (A9).
+**Addendum (December 29, 2026, no change of meaning).** Traps that go down because the user ran `leurre traps disable` are "off", not "lost". The daemon knows it from the sealed registry, which the command changes before it unmounts. The event is `traps_disabled`, with a neutral alert: the registry does not say who ran the command.
+
 ## D29 — Definition schema and masking in the collectors
 
 **Context.** D9 and D10 chose declarative YAML definitions and bounded reading, without a schema, a way to find projects, or a rule for what may be kept of a value (M6).

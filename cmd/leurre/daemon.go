@@ -108,6 +108,10 @@ func loadTraps(ctx context.Context, cfg daemonConfig, logger *slog.Logger) (load
 	if setup.Created {
 		logger.InfoContext(ctx, "daemon: created new trap values", "traps", len(setup.Registry.Traps))
 	}
+	regKey, err := master.Subkey(keys.LabelRegistry)
+	if err != nil {
+		return loadedTraps{}, fmt.Errorf("daemon: %w", err)
+	}
 	storeKey, err := master.Subkey(keys.LabelStore)
 	if err != nil {
 		return loadedTraps{}, fmt.Errorf("daemon: %w", err)
@@ -128,6 +132,12 @@ func loadTraps(ctx context.Context, cfg daemonConfig, logger *slog.Logger) (load
 		files: &trapfs.Config{
 			Home: filepath.Clean(home), Helper: mount, Key: setup.ValueKey, Registry: setup.Registry, Logger: logger,
 			UID: sys.UID, GID: sys.GID,
+			// `leurre traps disable` changes the registry before it unmounts.
+			// A registry that cannot be read is no proof of that.
+			TurnedOff: func() bool {
+				reg, ok, err := traps.LoadRegistry(context.WithoutCancel(ctx), dataDir, regKey)
+				return err == nil && ok && !reg.Files
+			},
 		},
 	}, nil
 }
@@ -228,6 +238,7 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 	defer hist.stop()
 	if loaded.files != nil {
 		loaded.files.Record, loaded.files.Missed, loaded.files.Lost = hist.trapRead, hist.missed, hist.trapsLost
+		loaded.files.Disabled = hist.trapsDisabled
 	}
 	trapState, stopTraps := startTrapFiles(ctx, loaded.files)
 	defer stopTraps()

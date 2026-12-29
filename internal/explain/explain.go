@@ -151,7 +151,9 @@ func Event(k store.Kind) string {
 	case store.KindConfigChanged:
 		return "Leurre's own configuration or service files changed. If it was not you, check them."
 	case store.KindTrapsLost:
-		return "The trap files stopped working or could not start: unmounted, changed or deleted (`leurre traps disable` does it too). Restart the daemon to restore them."
+		return "The trap files stopped working or could not start: unmounted, changed or deleted. Restart the daemon to restore them."
+	case store.KindTrapsDisabled:
+		return "The trap files were turned off with `leurre traps disable`. Trap values are still recognized. If it was not you, run `leurre traps enable`."
 	case store.KindTrapsRenewed:
 		return "The trap registry was missing or unreadable, so new trap values were made. Values read before are no longer recognized."
 	case store.KindHistoryLost:

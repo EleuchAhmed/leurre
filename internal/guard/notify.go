@@ -37,6 +37,7 @@ var alerts = map[store.Kind]string{
 	store.KindHooksDisabled:     "A project switches off every Claude Code hook, including Leurre's." + seeMore,
 	store.KindConfigChanged:     "Leurre's configuration changed. If it was not you, check it." + seeMore,
 	store.KindTrapsLost:         "Leurre's trap files stopped working. Possible tampering." + seeMore,
+	store.KindTrapsDisabled:     "Leurre's trap files were turned off. If it was not you, turn them on again." + seeMore,
 	store.KindTrapsRenewed:      "Leurre's trap registry was lost. Possible tampering." + seeMore,
 	store.KindServerAdded:       "A new MCP server was added to an AI agent. Check that you did it." + seeMore,
 	store.KindServerChanged:     "An MCP server of an AI agent changed. Check that you did it." + seeMore,

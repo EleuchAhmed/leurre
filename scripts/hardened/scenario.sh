@@ -98,7 +98,9 @@ systemctl start leurre.socket leurre.service; sleep 1
 
 # --- removal ---
 out="$(printf 'yes\n' | leurre uninstall 2>&1)"; has "refused while traps are on" "traps disable" "$out"
-out="$(leurre traps disable 2>&1)"; has "traps disabled" "disabled" "$out"; systemctl restart leurre; sleep 1
+out="$(leurre traps disable 2>&1)"; has "traps disabled" "disabled" "$out"; sleep 1
+out="$(alice leurre status 2>&1)"; [[ "$out" == *LOST* ]] && ko "disabling is not tampering" "$out" || has "disabling is not tampering" "files:    off" "$out"
+systemctl restart leurre; sleep 1
 [[ -e "$dir" ]] && ko "the decoy directory is gone" "$(ls -la "$dir")" || ok "the decoy directory is gone"
 out="$(printf 'no\n' | leurre uninstall 2>&1)"; [[ -e $managed ]] && ok "uninstall refused: nothing changes" || ko "uninstall refused: nothing changes" "$out"
 out="$(printf 'yes\n' | leurre uninstall 2>&1)"; has "uninstall" "Uninstalled" "$out"

@@ -183,10 +183,11 @@ Checked on the code of commit `1729c13` (WSL2, Go 1.27.5):
 - **Real processes in a throwaway home**: the trap value was refused as is, in base64, hexadecimal, reversed, as a 12-character fragment, in a file write and in an MCP call; a trap value in a response was flagged; the reader of a trap file was linked to Claude Code; the value was in no log, report or data file.
 - **Not checked**: `leurre install` on a real desktop session (only its preview was run), and hooks called by a real Claude Code session (last done on December 26, 2026, D36).
 
-Known issues:
+Fixed after the audit:
 
-- **False tampering event**: `leurre traps disable` with the daemon running records "trap files stopped working" (`trapfs.Service.lost` cannot tell the user's command from an attack), and `leurre status` says "LOST" until the daemon restarts.
-- **The gate is flaky under `-race`**: of the first 5 runs of the full suite, 2 failed, each on a different package, and 3 passed. CI passes.
-  - `TestHookTiming`: the daemon passed its 100 ms analysis limit on the loaded machine and refused a harmless call, as designed (L14); the test does not allow for it. Not seen again in 4 runs of its package.
-  - One failure in `internal/ipc`, test not identified (its output was not kept); not seen again in 60 runs of the package under load.
+- **False tampering event**: `leurre traps disable` with the daemon running was recorded as tampering. The daemon now reads the registry again when the traps go down: if the user turned them off, the status is "off" and the event `traps_disabled` (`TestTurnedOff`). It still raises an alert, in neutral words, in case an agent did it.
+- **Flaky tests on a loaded machine**: `TestHookTiming` stopped at the first overloaded answer; it now tries again for 20 s, and still fails on a machine that is overloaded all that time. `TestServerConcurrentClients` had as many slots as clients, so a slot not yet free gave a correct `busy`; it now has one per call.
+
+Known issue:
+
 - **Message**: the refusal without a daemon reads "Start it with `…`, so this Bash call cannot be checked": the two halves are in the wrong order.

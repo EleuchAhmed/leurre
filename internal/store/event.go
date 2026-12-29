@@ -25,6 +25,7 @@ const (
 	KindHooksDisabled Kind = "hooks_disabled" // a project switches every hook off (L19)
 	KindConfigChanged Kind = "config_changed" // Leurre's configuration or units
 	KindTrapsLost     Kind = "traps_lost"     // trap files unmounted or changed
+	KindTrapsDisabled Kind = "traps_disabled" // turned off with `leurre traps disable`
 	KindTrapsRenewed  Kind = "traps_renewed"  // the registry was lost: new values (L21)
 	KindHistoryLost   Kind = "history_lost"   // the store was missing or unreadable
 	KindNotRunning    Kind = "not_running"    // the daemon was not running
@@ -52,7 +53,7 @@ var Kinds = []Kind{
 	KindTrapInCall, KindTamperInCall, KindIncompleteCall, KindTrapInResponse,
 	KindImageInResponse, KindIncompleteResponse, KindTrapRead, KindHooksLost,
 	KindHooksRestored, KindHooksDisabled, KindConfigChanged, KindTrapsLost,
-	KindTrapsRenewed, KindHistoryLost, KindNotRunning,
+	KindTrapsDisabled, KindTrapsRenewed, KindHistoryLost, KindNotRunning,
 	KindServerAdded, KindServerChanged, KindServerRemoved, KindExtensionAdded, KindExtensionRemoved, KindHooksChanged, KindPermissionsChanged, KindUserMemoryChanged, KindMemoryChanged, KindAgentAdded, KindAgentVersion, KindPathHigh, KindPathAdded, KindNotRecorded,
 }
 

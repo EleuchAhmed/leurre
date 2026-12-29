@@ -107,6 +107,12 @@ func (h *history) trapsLost() {
 	h.event(store.Event{At: time.Now(), Kind: store.KindTrapsLost})
 }
 
+// trapsDisabled is also an alert: an agent may have found a way to run
+// `leurre traps disable`.
+func (h *history) trapsDisabled() {
+	h.event(store.Event{At: time.Now(), Kind: store.KindTrapsDisabled})
+}
+
 func (h *history) finding(f intercept.Finding) {
 	kind := reasonKinds[f.Reason]
 	if f.Event.IsResponse() {

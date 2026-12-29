@@ -92,86 +92,91 @@
     {
       "id": 13,
       "time": "2026-12-26T10:12:00Z",
-      "kind": "traps_renewed"
+      "kind": "traps_disabled"
     },
     {
       "id": 14,
       "time": "2026-12-26T10:13:00Z",
-      "kind": "history_lost"
+      "kind": "traps_renewed"
     },
     {
       "id": 15,
       "time": "2026-12-26T10:14:00Z",
-      "kind": "not_running"
+      "kind": "history_lost"
     },
     {
       "id": 16,
       "time": "2026-12-26T10:15:00Z",
-      "kind": "server_added"
+      "kind": "not_running"
     },
     {
       "id": 17,
       "time": "2026-12-26T10:16:00Z",
-      "kind": "server_changed"
+      "kind": "server_added"
     },
     {
       "id": 18,
       "time": "2026-12-26T10:17:00Z",
-      "kind": "server_removed"
+      "kind": "server_changed"
     },
     {
       "id": 19,
       "time": "2026-12-26T10:18:00Z",
-      "kind": "extension_added"
+      "kind": "server_removed"
     },
     {
       "id": 20,
       "time": "2026-12-26T10:19:00Z",
-      "kind": "extension_removed"
+      "kind": "extension_added"
     },
     {
       "id": 21,
       "time": "2026-12-26T10:20:00Z",
-      "kind": "hooks_changed"
+      "kind": "extension_removed"
     },
     {
       "id": 22,
       "time": "2026-12-26T10:21:00Z",
-      "kind": "permissions_changed"
+      "kind": "hooks_changed"
     },
     {
       "id": 23,
       "time": "2026-12-26T10:22:00Z",
-      "kind": "user_memory_changed"
+      "kind": "permissions_changed"
     },
     {
       "id": 24,
       "time": "2026-12-26T10:23:00Z",
-      "kind": "memory_changed"
+      "kind": "user_memory_changed"
     },
     {
       "id": 25,
       "time": "2026-12-26T10:24:00Z",
-      "kind": "agent_added"
+      "kind": "memory_changed"
     },
     {
       "id": 26,
       "time": "2026-12-26T10:25:00Z",
-      "kind": "agent_version"
+      "kind": "agent_added"
     },
     {
       "id": 27,
       "time": "2026-12-26T10:26:00Z",
-      "kind": "path_high"
+      "kind": "agent_version"
     },
     {
       "id": 28,
       "time": "2026-12-26T10:27:00Z",
-      "kind": "path_added"
+      "kind": "path_high"
     },
     {
       "id": 29,
       "time": "2026-12-26T10:28:00Z",
+      "kind": "path_added"
+    },
+    {
+      "id": 30,
+      "time": "2026-12-26T10:29:00Z",
       "kind": "not_recorded",
       "count": 12,
       "clipped": true

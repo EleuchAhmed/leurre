@@ -56,7 +56,7 @@ systemctl --user restart leurre         # the daemon serves them from its next s
 ~/.local/bin/leurre status              # "files: on" and "hook: on" are what you want
 ```
 
-Undo with `leurre traps disable`, then `leurre uninstall`. For now, `traps disable` also records a "TAMPERING" event in `leurre history`: if you ran it yourself, ignore that event.
+Undo with `leurre traps disable`, then `leurre uninstall`.
 
 In this standard mode, a manipulated AI can still switch Leurre off: Leurre tries to detect it, but cannot prevent it. **Hardened mode** runs the daemon as a separate system user, out of the AI's reach:
 
