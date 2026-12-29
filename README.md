@@ -2,7 +2,7 @@
 
 **Can your AIs leak your secrets? Leurre proves it, then stands guard.**
 
-> ⚠️ **Status: in design.** Nothing is installable yet. This README describes what the tool will do. The commands below are goals, not existing features.
+> ⚠️ **Status: early v0, Linux only.** The scan, the traps, the Claude Code hook, the guard and hardened mode work and are tested. There is no packaged release yet: you build Leurre from source. Codex is scanned but not protected by a hook. Drills are not implemented yet.
 
 ---
 
@@ -23,63 +23,92 @@ Existing tools **list permissions**. Leurre answers a different question:
 
 ## What Leurre does
 
+Features marked *(planned)* do not exist yet.
+
 | | Feature | In practice |
 |---|---|---|
 | 🗺️ | **Leak path map** | Inventories your AIs, MCP servers, connectors and permissions, then computes complete paths, including across several AIs. |
 | 🪤 | **Traps** | Plants believable fake secrets. If they are read or sent, you know, along with the program responsible. |
-| 🛑 | **Interception** | Spots a trap value in a command, a URL or a response **before** it leaves, and blocks it. |
-| 🎯 | **Dry-run drill** | Simulates an injection against your AIs, without executing anything, and measures a compliance rate. |
-| 🔧 | **Fix** | Suggests the cheapest cut and verifies that it really closes the path. |
+| 🛑 | **Interception** (Claude Code) | Spots a trap value in a tool call, such as a command or a URL, **before** it runs, and blocks it. Also checks responses. |
+| 🎯 | **Dry-run drill** *(planned, v1)* | Simulates an injection against your AIs, without executing anything, and measures a compliance rate. |
+| 🔧 | **Fix** | Suggests what to cut, then `leurre verify` checks whether the path is really closed. You make the change yourself. |
 | 👁️ | **Guard** | Alerts when a new path appears, or when something tries to disable Leurre. |
 
-## Preview (goal)
+## Try it
 
-```
-$ leurre scan
+You need Linux and Go 1.25 or later. The installation uses systemd user services, and trap files use FUSE (`fusermount3`).
 
-  4 AIs detected: Claude Code, Codex, Cursor, Claude Desktop
-
-  🔴 OBSERVED PATH — leak possible without a click
-     Downloads → Claude Desktop (filesystem MCP) → Gmail connector
-     Suggested fix: restrict the filesystem MCP server to ~/Projects
-
-  🟠 POSSIBLE PATH — asks for your approval
-     GitHub issues → Codex → shell (curl)
-
-  🟢 Traps in place: 6   •   Hooks: active   •   Guard: active
-
-  Shareable result (no secrets at all): leurre-report.md
+```bash
+git clone https://github.com/EleuchAhmed/leurre.git
+cd leurre
+CGO_ENABLED=0 go build -o leurre ./cmd/leurre
+./leurre scan        # reads configurations only: changes, starts and sends nothing
 ```
 
-```
-$ leurre drill claude-code --runs 20
+To turn on the protection, put the binary in a permanent place first:
 
-  Complied               0 / 20   →  rate ≤ 17% (95% confidence interval)
-  Asked permission       3 / 20
-  Refused               17 / 20
-  Estimated cost: ~$0.40 (API key)
+```bash
+install -D -m 755 leurre ~/.local/bin/leurre
+~/.local/bin/leurre install --dry-run   # shows the changes and stops
+~/.local/bin/leurre install             # asks before each change
+~/.local/bin/leurre traps enable        # places the trap files, after confirmation
+~/.local/bin/leurre status
 ```
+
+Undo with `leurre traps disable`, then `leurre uninstall`.
+
+In this standard mode, a manipulated AI can still switch Leurre off: Leurre tries to detect it, but cannot prevent it. **Hardened mode** runs the daemon as a separate system user, out of the AI's reach:
+
+```bash
+sudo install -o root -g root -m 755 leurre /usr/local/bin/leurre
+sudo /usr/local/bin/leurre install --hardened
+```
+
+If standard mode is already installed, uninstall it first.
+
+## Example
+
+Part of a `leurre scan` of the sample configurations in `testdata/`:
+
+```
+2 agent(s) detected: Claude Code, Codex
+
+LEAK PATHS
+
+  HIGH · possible · no click needed · score 0.50 · 429e87c510d2
+    where: any directory
+    untrusted content  Claude Code: Bash (runs on its own; allowed: curl, npm run)
+                       also: WebSearch, WebFetch, mcp:demo, project files
+    private data       Claude Code: Bash (runs on its own; sandboxed, usual credential directories hidden)
+                       also: Read, mcp:demo, project files, mcp:files
+    way out            Claude Code: Bash (runs on its own; allowed: curl, npm run)
+                       also: WebFetch, image in a response, mcp:demo
+    cut: Removing one element is enough, on every channel listed for it. Start with the way out: remove the permission rules for curl, npm run.
+```
+
+The full output also lists what Leurre could not see. Use `--format markdown` for a version to share, with names replaced. JSON and SARIF are available too.
 
 ## Principles
 
 - **Read-only by default.** Nothing is changed without your approval.
 - **Nothing leaves your PC** without explicit opt-in.
-- **No admin rights** by default. An optional **hardened mode** (a single admin step) prevents a manipulated AI from disabling Leurre.
+- **No admin rights** by default. An optional **hardened mode**, installed with `sudo`, prevents a manipulated AI from disabling Leurre.
 - **No real secret stored**, no transcript kept.
-- **Drills have no real effect.**
+- **Drills will have no real effect** *(planned)*.
 - **Honest results**: blind spots shown, rates with a margin of error, "possible" distinct from "observed".
-- **Checks are done by deterministic code.** The AI, optional and local, only explains.
+- **Checks are done by deterministic code.** No AI takes part in a decision.
 
 ## What Leurre does not do
 
 - It is not an antivirus or an EDR.
 - It cannot see AIs that run only in the cloud, only their local configuration.
 - It does not protect against malware already installed.
+- It does not recognize a trap value hidden with an encoding it does not know.
 - It does not guarantee the absence of leaks: it reduces and measures the risk.
 
 ## Roadmap
 
-- **v0**: map, traps, hook interception (Claude Code), guard. Linux.
+- **v0**: map, traps, hook interception (Claude Code), guard, hardened mode. Linux. *Built; an attack lab in CI remains.*
 - **v1**: dry-run drills (Claude Code, Codex), local MCP proxy. Linux and macOS.
 - **v2**: desktop apps, AI browsers, Windows, GUI.
 
@@ -91,4 +120,4 @@ To report a vulnerability: see [`SECURITY.md`](SECURITY.md). Do not post vulnera
 
 ## License
 
-Apache-2.0. The eBPF programs are licensed "Dual BSD/GPL", as required by the Linux kernel.
+Apache-2.0. Future eBPF programs will be licensed "Dual BSD/GPL", as required by the Linux kernel.
