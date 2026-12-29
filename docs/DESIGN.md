@@ -213,7 +213,7 @@ leurre/
 ├── definitions/         # one YAML definition per AI (community contributions)
 ├── testdata/            # real sample configs per agent and per version
 ├── packaging/           # systemd units, embedded in the binary
-├── lab/                 # vulnerable lab (Docker Compose) used by CI — not created yet (M13)
+├── lab/                 # vulnerable lab (Docker Compose) used by CI
 └── docs/
 ```
 
@@ -247,7 +247,7 @@ leurre/
 
 | Part of this design | State |
 |---|---|
-| Vulnerable lab (§8) and measured false-alert rate | Not started (M13), the last v0 milestone |
+| False-alert rate on real use (§8) | Measured on a sample written for the lab only (`lab/README.md`) |
 | Signed releases, SBOM, provenance, packages (§4, D17) | Not started: Leurre is built from source |
 | Fake profile inside a real file (Block 2) | Not started |
 | Reading transcripts after the fact (Block 3) | Not started; only `last_assistant_message` is read (D20) |

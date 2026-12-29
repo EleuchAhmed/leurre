@@ -109,7 +109,7 @@ The full output also lists what Leurre could not see. Use `--format markdown` fo
 
 ## Roadmap
 
-- **v0**: map, traps, hook interception (Claude Code), guard, hardened mode. Linux. *Built; an attack lab in CI remains.*
+- **v0**: map, traps, hook interception (Claude Code), guard, hardened mode. Linux. *Built, and checked in CI by an [attack lab](lab/README.md).*
 - **v1**: dry-run drills (Claude Code, Codex), local MCP proxy. Linux and macOS.
 - **v2**: desktop apps, AI browsers, Windows, GUI.
 

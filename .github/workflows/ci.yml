@@ -35,6 +35,8 @@ jobs:
         run: scripts/check-deps.sh
       - name: check-secrets
         run: scripts/check-secrets.sh
+      - name: check-lab
+        run: scripts/check-lab.py
       - name: claude-hooks
         run: scripts/test-claude-hooks.sh
 
@@ -76,6 +78,19 @@ jobs:
           go-version: stable
       - name: hardened mode in a container with systemd (D36)
         run: scripts/test-hardened.sh
+
+  lab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - name: vulnerable lab, every attack must be detected (M13)
+        shell: bash   # with pipefail: tee must not hide a failure
+        run: scripts/test-lab.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
   fuzz:
     runs-on: ubuntu-latest

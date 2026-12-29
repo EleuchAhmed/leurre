@@ -56,7 +56,7 @@ internal/system      hardened mode description and paths (D36)
 definitions/         one YAML definition per AI, embedded in the binary
 testdata/            real sample configs, per agent and per version
 packaging/           systemd units, embedded in the binary
-lab/                 vulnerable lab (Docker Compose): not created yet, M13
+lab/                 vulnerable lab (Docker Compose), run by scripts/test-lab.sh
 ```
 
 All code lives in `internal/`; no public package until the API is stable.
@@ -73,6 +73,9 @@ scripts/check.sh --quick         # same without govulncheck (offline)
 scripts/fuzz.sh [./internal/x/...]   # every Fuzz* target, FUZZTIME=30s each
 scripts/check-deps.sh            # go.mod ⊆ DECISIONS.md allowed table; CLAUDE.md and depguard lists in sync
 scripts/check-secrets.sh         # no real-looking credentials; fake fixtures carry `leurre:fake-secret` (--staged: index only)
+scripts/check-lab.py             # THREAT_MODEL §7 rows, lab scenarios and tests in step (part of check.sh)
+scripts/test-lab.sh [name]       # vulnerable lab: every attack must be detected (Docker)
+scripts/test-hardened.sh         # hardened mode in a container with systemd (Docker)
 scripts/test-claude-hooks.sh     # unit tests of .claude/hooks/ (part of check.sh)
 go test -race ./internal/match/...   # single package while iterating
 ```
