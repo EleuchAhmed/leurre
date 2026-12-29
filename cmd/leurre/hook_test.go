@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EleuchAhmed/leurre/internal/ipc"
 	"github.com/EleuchAhmed/leurre/internal/match"
 )
 
@@ -292,6 +293,29 @@ func TestHookSettingsEdit(t *testing.T) {
 	local := preToolUse("Write", map[string]any{"file_path": filepath.Join(filepath.Dir(settings), "settings.local.json"), "content": `{"disableAllHooks": true}`})
 	o, raw = runHookCmd(t, getenv, "pre-tool-use", local)
 	wantDeny(t, o, raw, "stop Leurre's hook")
+}
+
+// TestDaemonDownMessages: what is wrong, then what to do, in sentences.
+func TestDaemonDownMessages(t *testing.T) {
+	t.Parallel()
+	got := msgDaemonDown("Bash", ipc.ErrDaemonNotRunning)
+	want := "Leurre blocked this Bash call because it cannot be checked: its daemon is not answering. " +
+		"Start it with `systemctl --user start leurre`. Local file reads and edits still work. " + howToDisable
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	for _, err := range []error{ipc.ErrNoRuntimeDir, ipc.ErrWrongServer, ipc.ErrMalformed, ipc.ErrDaemonNotRunning} {
+		if p := daemonProblem(err); p.what == "" || strings.HasSuffix(p.what, ".") || !strings.HasSuffix(p.fix, ".") {
+			t.Errorf("%v: %+v", err, p)
+		}
+	}
+	var out bytes.Buffer
+	if err := writeDeny(hardenedText{&out}, got); err != nil {
+		t.Fatal(err)
+	}
+	if s := out.String(); strings.Contains(s, "--user") || !strings.Contains(s, "sudo systemctl start leurre") || !strings.Contains(s, "sudo leurre uninstall") {
+		t.Errorf("hardened mode: %s", s)
+	}
 }
 
 // TestHookTiming runs the real process: the whole hook, process start

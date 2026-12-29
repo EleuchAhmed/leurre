@@ -44,9 +44,7 @@ const (
 	msgRespImage = "Leurre warning: the last response contains an external image. The interface loads it automatically, " +
 		"which can carry data out: detected, not prevented."
 	msgRespIncomplete = "Leurre warning: the last response was too large to be fully checked for trap values."
-	msgRespNoDaemon   = "Leurre warning: the daemon is not answering, so the last response was not checked for trap values. " +
-		"Start it with `systemctl --user start leurre`."
-	msgRespMalformed = "Leurre warning: the last response could not be read, so it was not checked for trap values."
+	msgRespMalformed  = "Leurre warning: the last response could not be read, so it was not checked for trap values."
 
 	msgTooLarge = "Leurre blocked this tool call: its input is larger than 8 MiB and cannot be checked. Split it into smaller parts."
 	msgTimeout  = "Leurre blocked this tool call: the hook event could not be read in time. " + howToDisable
@@ -54,11 +52,19 @@ const (
 	msgBusy     = "Leurre blocked this tool call: its daemon is overloaded and could not check it. Retry in a moment; " +
 		"if this persists, a process may be flooding Leurre's socket. " + howToDisable
 	msgLocalNoDaemon = "Leurre warning: the daemon is not answering, so this call was not checked for trap values " +
-		"(local reads and edits are allowed; shell, web and MCP calls are blocked). Start it with `systemctl --user start leurre`."
-	msgNoRuntimeDir = "XDG_RUNTIME_DIR is not set to an absolute path in Claude Code's environment, so Leurre's daemon cannot be reached"
-	msgWrongServer  = "Leurre's socket is not owned by this user or its directory is unsafe: possible tampering, check `leurre status`"
-	msgRefused      = "Leurre's daemon refused the request (version mismatch? restart it after an upgrade)"
-	msgNotRunning   = "Leurre's daemon is not answering. Start it with `systemctl --user start leurre`"
+		"(local reads and edits are allowed; shell, web and MCP calls are blocked). " + howToStart
+	howToStart = "Start it with `systemctl --user start leurre`."
+)
+
+// problem is why the daemon could not answer, and what to do about it. The
+// texts complete "Leurre ...: <what>. <fix>".
+type problem struct{ what, fix string }
+
+var (
+	noRuntimeDir = problem{"XDG_RUNTIME_DIR is not set to an absolute path in Claude Code's environment, so its daemon cannot be reached", "Set it and restart Claude Code."}
+	wrongServer  = problem{"its socket is not owned by this user or its directory is unsafe, a sign of possible tampering", "Check `leurre status`."}
+	refused      = problem{"its daemon refused the request", "If Leurre was just upgraded, restart the daemon."}
+	notRunning   = problem{"its daemon is not answering", howToStart}
 )
 
 // misconfigured is the answer when the hook entry names an unknown agent or
@@ -70,23 +76,24 @@ func misconfigured(what string) string {
 }
 
 // daemonProblem explains why the daemon could not answer, without content.
-func daemonProblem(err error) string {
+func daemonProblem(err error) problem {
 	var remote *ipc.RemoteError
 	switch {
 	case errors.Is(err, ipc.ErrNoRuntimeDir), errors.Is(err, ipc.ErrPathTooLong):
-		return msgNoRuntimeDir
+		return noRuntimeDir
 	case errors.Is(err, ipc.ErrWrongServer), errors.Is(err, ipc.ErrUnsafeDir), errors.Is(err, ipc.ErrNotSocket):
-		return msgWrongServer
+		return wrongServer
 	case errors.As(err, &remote), errors.Is(err, ipc.ErrMalformed), errors.Is(err, ipc.ErrUnsupportedVersion):
-		return msgRefused
+		return refused
 	default:
-		return msgNotRunning
+		return notRunning
 	}
 }
 
 func msgDaemonDown(tool string, err error) string {
-	return fmt.Sprintf("%s, so this %s call cannot be checked and is blocked "+
-		"(local file reads and edits still work). %s", daemonProblem(err), tool, howToDisable)
+	p := daemonProblem(err)
+	return fmt.Sprintf("Leurre blocked this %s call because it cannot be checked: %s. %s "+
+		"Local file reads and edits still work. %s", tool, p.what, p.fix, howToDisable)
 }
 
 var denyMessages = map[ipc.Reason]string{
@@ -245,10 +252,8 @@ func answerMisconfigured(ctx context.Context, in io.Reader, out io.Writer, what 
 func responseMessage(ctx context.Context, ev intercept.Event, getenv func(string) string) string {
 	v, err := check(ctx, ev, getenv)
 	if err != nil {
-		if p := daemonProblem(err); p != msgNotRunning {
-			return "Leurre warning: " + p + ", so the last response was not checked for trap values."
-		}
-		return msgRespNoDaemon
+		p := daemonProblem(err)
+		return "Leurre warning: the last response was not checked for trap values. Leurre cannot check it: " + p.what + ". " + p.fix
 	}
 	var msgs []string
 	for _, a := range v.Alerts {
@@ -264,11 +269,13 @@ func responseMessage(ctx context.Context, ev intercept.Event, getenv func(string
 	return strings.Join(msgs, "\n")
 }
 
-// hardenedText corrects the way to disable Leurre in the messages.
+// hardenedText corrects the ways to start and disable Leurre in the messages.
 type hardenedText struct{ io.Writer }
 
 func (h hardenedText) Write(b []byte) (int, error) {
-	if _, err := h.Writer.Write(bytes.ReplaceAll(b, []byte(howToDisable), []byte("To disable Leurre deliberately, run `sudo leurre uninstall`."))); err != nil {
+	fixed := bytes.ReplaceAll(b, []byte(howToDisable), []byte("To disable Leurre deliberately, run `sudo leurre uninstall`."))
+	fixed = bytes.ReplaceAll(fixed, []byte(howToStart), []byte("Start it with `sudo systemctl start leurre`."))
+	if _, err := h.Writer.Write(fixed); err != nil {
 		return 0, err //nolint:wrapcheck // the caller adds the context
 	}
 	return len(b), nil

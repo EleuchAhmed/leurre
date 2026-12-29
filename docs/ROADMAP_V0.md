@@ -187,7 +187,4 @@ Fixed after the audit:
 
 - **False tampering event**: `leurre traps disable` with the daemon running was recorded as tampering. The daemon now reads the registry again when the traps go down: if the user turned them off, the status is "off" and the event `traps_disabled` (`TestTurnedOff`). It still raises an alert, in neutral words, in case an agent did it.
 - **Flaky tests on a loaded machine**: `TestHookTiming` stopped at the first overloaded answer; it now tries again for 20 s, and still fails on a machine that is overloaded all that time. `TestServerConcurrentClients` had as many slots as clients, so a slot not yet free gave a correct `busy`; it now has one per call.
-
-Known issue:
-
-- **Message**: the refusal without a daemon reads "Start it with `…`, so this Bash call cannot be checked": the two halves are in the wrong order.
+- **Messages when the daemon does not answer**: the cause and the advice were mixed in one sentence, and hardened mode named the wrong service (`TestDaemonDownMessages`).

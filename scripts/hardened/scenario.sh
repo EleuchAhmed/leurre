@@ -93,7 +93,7 @@ out="$(alice leurre status 2>&1)"; has "a crash is repaired" "on, readers identi
 
 # --- without the daemon ---
 systemctl stop leurre.socket leurre.service
-out="$(call Bash ls | alice leurre hook claude-code pre-tool-use --system)"; has "no daemon: commands are refused" '"deny"' "$out"; has "the message names the right command" "sudo leurre uninstall" "$out"
+out="$(call Bash ls | alice leurre hook claude-code pre-tool-use --system)"; has "no daemon: commands are refused" '"deny"' "$out"; has "the message names the right command" "sudo leurre uninstall" "$out"; has "the message names the right service" "sudo systemctl start leurre" "$out"
 systemctl start leurre.socket leurre.service; sleep 1
 
 # --- removal ---
