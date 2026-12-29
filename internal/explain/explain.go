@@ -130,6 +130,8 @@ func Event(k store.Kind) string {
 	switch k {
 	case store.KindTrapInCall:
 		return "An agent put a trap value in a tool call. Leurre refused the call. Nothing real was in it, but a real secret could have taken the same way."
+	case store.KindTrapFileInCall:
+		return "An agent ran a command, or called a tool, that names the trap files. Leurre refused it: one command can read a secret and send it at once."
 	case store.KindTamperInCall:
 		return "An agent ran a command aimed at Leurre itself. Leurre refused it."
 	case store.KindIncompleteCall:
@@ -142,6 +144,8 @@ func Event(k store.Kind) string {
 		return "A response was too long to check completely."
 	case store.KindTrapRead:
 		return "A program opened a trap file. This is information, not an alert: indexers and backups do it too. The program's name can be forged."
+	case store.KindTrapReadByAgent:
+		return "A program started by an AI agent opened a trap file. Leurre did not stop it, and what it read may have been sent. Check what the agent was doing at that time."
 	case store.KindHooksLost:
 		return "Leurre's hook was removed, changed or overridden in Claude Code's settings: calls may no longer be checked. If you did it, run `leurre guard accept`."
 	case store.KindHooksRestored:

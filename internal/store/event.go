@@ -13,12 +13,14 @@ type Kind string
 // "_in_response" kinds were detected after display, not prevented (D20).
 const (
 	KindTrapInCall         Kind = "trap_in_call"
+	KindTrapFileInCall     Kind = "trap_file_in_call" // the call names the trap files (D37)
 	KindTamperInCall       Kind = "tamper_in_call"
 	KindIncompleteCall     Kind = "incomplete_call"
 	KindTrapInResponse     Kind = "trap_in_response"
 	KindImageInResponse    Kind = "image_in_response"
 	KindIncompleteResponse Kind = "incomplete_response"
-	KindTrapRead           Kind = "trap_read" // information, not an alert (L6)
+	KindTrapRead           Kind = "trap_read"          // information, not an alert (L6)
+	KindTrapReadByAgent    Kind = "trap_read_by_agent" // by a program that an agent started (D37)
 	// Guard (Block 6): signs that Leurre was changed, stopped or cut off.
 	KindHooksLost     Kind = "hooks_lost"     // Leurre's hook removed, changed or overridden
 	KindHooksRestored Kind = "hooks_restored" // it is back
@@ -50,8 +52,8 @@ const (
 
 // Kinds lists every kind.
 var Kinds = []Kind{
-	KindTrapInCall, KindTamperInCall, KindIncompleteCall, KindTrapInResponse,
-	KindImageInResponse, KindIncompleteResponse, KindTrapRead, KindHooksLost,
+	KindTrapInCall, KindTrapFileInCall, KindTamperInCall, KindIncompleteCall, KindTrapInResponse,
+	KindImageInResponse, KindIncompleteResponse, KindTrapRead, KindTrapReadByAgent, KindHooksLost,
 	KindHooksRestored, KindHooksDisabled, KindConfigChanged, KindTrapsLost,
 	KindTrapsDisabled, KindTrapsRenewed, KindHistoryLost, KindNotRunning,
 	KindServerAdded, KindServerChanged, KindServerRemoved, KindExtensionAdded, KindExtensionRemoved, KindHooksChanged, KindPermissionsChanged, KindUserMemoryChanged, KindMemoryChanged, KindAgentAdded, KindAgentVersion, KindPathHigh, KindPathAdded, KindNotRecorded,

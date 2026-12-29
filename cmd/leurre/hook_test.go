@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -265,6 +266,71 @@ func TestHookDaemonDown(t *testing.T) {
 
 // TestHookSettingsEdit checks L12 even with the daemon down: an edit that
 // drops Leurre's hook from the settings is denied, other edits pass.
+// TestHookSilentDaemon: a daemon that is there but does not answer is not a
+// stopped one, or a flood would let unchecked writes through (L15, D38).
+func TestHookSilentDaemon(t *testing.T) {
+	t.Parallel()
+	for name, serve := range map[string]func(net.Listener){
+		"no answer": func(l net.Listener) {
+			var held []net.Conn // open until the end of the test
+			for {
+				c, err := l.Accept()
+				if err != nil {
+					break
+				}
+				held = append(held, c)
+			}
+			for _, c := range held {
+				_ = c.Close()
+			}
+		},
+		"connection cut": func(l net.Listener) {
+			for {
+				c, err := l.Accept()
+				if err != nil {
+					return
+				}
+				_ = c.Close()
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			getenv, dir := runtimeEnv(t)
+			paths, err := ipc.ResolvePaths(getenv)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(paths.Dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			l, err := (&net.ListenConfig{}).Listen(t.Context(), "unix", paths.Socket)
+			if err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan struct{})
+			go func() { defer close(done); serve(l) }()
+			t.Cleanup(func() { _ = l.Close(); <-done })
+
+			file := filepath.Join(dir, "a.txt")
+			for tool, input := range map[string]map[string]any{
+				"Write":        {"file_path": file, "content": "x"},
+				"Edit":         {"file_path": file, "old_string": "x", "new_string": "y"},
+				"NotebookEdit": {"notebook_path": file, "new_source": "x"},
+				"Bash":         {"command": "ls"},
+				"NewTool":      {"text": "x"},
+			} {
+				o, raw := runHookCmd(t, getenv, "pre-tool-use", preToolUse(tool, input))
+				wantDeny(t, o, raw, "did not answer in time")
+			}
+			o, raw := runHookCmd(t, getenv, "pre-tool-use", preToolUse("Read", map[string]any{"file_path": file}))
+			if o.HookSpecificOutput != nil || !strings.Contains(raw, "local reads are allowed") {
+				t.Errorf("Read: %s", raw)
+			}
+		})
+	}
+}
+
 func TestHookSettingsEdit(t *testing.T) {
 	t.Parallel()
 	getenv, dir := runtimeEnv(t)

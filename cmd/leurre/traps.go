@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/EleuchAhmed/leurre/internal/ipc"
 	"github.com/EleuchAhmed/leurre/internal/keys"
+	"github.com/EleuchAhmed/leurre/internal/store"
 	"github.com/EleuchAhmed/leurre/internal/traps"
 	"github.com/EleuchAhmed/leurre/internal/traps/mounter"
 	"github.com/EleuchAhmed/leurre/internal/traps/trapfs"
@@ -80,6 +82,11 @@ func openInstallation(ctx context.Context, getenv func(string) string, logOut io
 	if err != nil {
 		return nil, fmt.Errorf("traps: %w", err)
 	}
+	if setup.Created {
+		if err := createHistory(ctx, master, dataDir); err != nil {
+			return nil, err
+		}
+	}
 	dir, err := setup.Registry.Dir()
 	if err != nil {
 		return nil, fmt.Errorf("traps: %w", err)
@@ -88,6 +95,26 @@ func openInstallation(ctx context.Context, getenv func(string) string, logOut io
 		cfg: trapfs.Config{Home: filepath.Clean(home), Helper: paths, Key: setup.ValueKey, Registry: setup.Registry, Logger: logger},
 		dir: dir, dataDir: dataDir, regKey: regKey,
 	}, nil
+}
+
+// createHistory makes the store together with the registry: the daemon takes
+// a registry without a store for a lost history.
+func createHistory(ctx context.Context, master *keys.Master, dataDir string) error {
+	if _, err := os.Lstat(filepath.Join(dataDir, store.FileName)); !errors.Is(err, fs.ErrNotExist) { //nolint:gosec // the directory comes from the caller's own environment, or is fixed (D36)
+		return nil // the daemon judges a store that is there
+	}
+	key, err := master.Subkey(keys.LabelStore)
+	if err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
+	s, err := store.Open(ctx, dataDir, key)
+	if err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
+	if err := s.Close(); err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
+	return nil
 }
 
 func (in *installation) save(ctx context.Context) error {

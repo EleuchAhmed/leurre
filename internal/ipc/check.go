@@ -98,6 +98,7 @@ type Reason string
 // Reasons of a deny decision.
 const (
 	ReasonTrapValue    Reason = "trap_value"
+	ReasonTrapFile     Reason = "trap_file" // a call names the trap files (D37)
 	ReasonTamper       Reason = "tamper"
 	ReasonIncomplete   Reason = "incomplete"
 	ReasonSettingsEdit Reason = "settings_edit"
@@ -143,7 +144,7 @@ func (v *Verdict) validate() error {
 		}
 	case DecisionDeny:
 		switch v.Reason {
-		case ReasonTrapValue, ReasonTamper, ReasonIncomplete, ReasonSettingsEdit:
+		case ReasonTrapValue, ReasonTrapFile, ReasonTamper, ReasonIncomplete, ReasonSettingsEdit:
 		default:
 			return fmt.Errorf("%w: unknown deny reason", ErrMalformed)
 		}

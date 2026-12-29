@@ -104,6 +104,7 @@ var acceptedRisks = []Risk{
 	{"R2", "Tools that providers run on their own servers are not seen."},
 	{"R3", "A trap value hidden with an encoding Leurre does not know is not found."},
 	{"R4", "Without FUSE, and on macOS and Windows, the program that read a trap file is not known."},
+	{"R5", "A command that reads a trap without naming it, and sends it at once, is reported, not stopped."},
 }
 
 // general are the blind spots of every scan.

@@ -56,12 +56,14 @@ func HistoryJSON(w io.Writer, h History) error {
 
 var kindText = map[store.Kind]string{
 	store.KindTrapInCall:         "BLOCKED   trap value in a tool call",
+	store.KindTrapFileInCall:     "BLOCKED   call that names the trap files",
 	store.KindTamperInCall:       "BLOCKED   command against Leurre",
 	store.KindIncompleteCall:     "BLOCKED   call not fully checked",
 	store.KindTrapInResponse:     "DETECTED  trap value in a response",
 	store.KindImageInResponse:    "DETECTED  external image in a response",
 	store.KindIncompleteResponse: "NOTE      response not fully checked",
 	store.KindTrapRead:           "INFO      trap file opened",
+	store.KindTrapReadByAgent:    "WARNING   trap file read by a program of an agent",
 	store.KindHooksLost:          "TAMPERING Leurre's hook removed or changed",
 	store.KindHooksRestored:      "INFO      Leurre's hook is back",
 	store.KindHooksDisabled:      "WARNING   project that switches hooks off",

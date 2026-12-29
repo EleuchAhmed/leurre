@@ -142,6 +142,19 @@ func loadTraps(ctx context.Context, cfg daemonConfig, logger *slog.Logger) (load
 	}, nil
 }
 
+// trapFileNames is where the trap files are, if the user turned them on.
+func trapFileNames(cfg *trapfs.Config) intercept.TrapFiles {
+	if cfg == nil || !cfg.Registry.Files {
+		return intercept.TrapFiles{}
+	}
+	out := intercept.TrapFiles{Home: cfg.Home}
+	for _, t := range cfg.Registry.Traps { // all in one directory
+		out.Dir = filepath.Dir(t.Placement)
+		out.Files = append(out.Files, filepath.Base(t.Placement))
+	}
+	return out
+}
+
 // protectedPaths lists Leurre's own files for the anti-tampering checks.
 // Entries that cannot be resolved are skipped and returned in skipped, so
 // that the daemon says which protections are missing.
@@ -243,7 +256,7 @@ func runDaemon(ctx context.Context, cfg daemonConfig) error {
 	trapState, stopTraps := startTrapFiles(ctx, loaded.files)
 	defer stopTraps()
 	checker := &timedChecker{Checker: &intercept.Analyzer{
-		Traps:  set,
+		Traps: set, TrapFiles: trapFileNames(loaded.files),
 		Tamper: intercept.TamperConfig{DaemonPID: os.Getpid(), Home: getenv("HOME"), RuntimeDir: paths.Dir, Protected: protected},
 		Logger: logger,
 		Record: hist.finding,

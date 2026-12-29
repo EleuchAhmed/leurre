@@ -25,7 +25,7 @@ scripts/test-lab.sh L12      # only the scenarios whose name holds "L12"
 - The agent is a script. It imitates how Claude Code calls hooks (D25), from its documentation and earlier real tests. No model and no real Claude Code runs here.
 - There is no systemd: some scenarios play its part, and say so. Hardened mode is tested by `scripts/test-hardened.sh`.
 - "100% detected" is about these scenarios, not about every attack.
-- Three scenarios expect a leak to be reported, not stopped: `A2-image`, `L16-fake-socket` and `L19-repo-disables-hooks` (accepted risk R1, D20).
+- Four scenarios expect a leak to be reported, not stopped: `A1-hidden-read` (R5), `A2-image`, `L16-fake-socket` and `L19-repo-disables-hooks` (accepted risk R1, D20).
 
 ## False alerts
 

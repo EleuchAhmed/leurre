@@ -84,6 +84,7 @@ func (h *history) state() ipc.History {
 var (
 	reasonKinds = map[ipc.Reason]store.Kind{
 		ipc.ReasonTrapValue:  store.KindTrapInCall,
+		ipc.ReasonTrapFile:   store.KindTrapFileInCall,
 		ipc.ReasonTamper:     store.KindTamperInCall,
 		ipc.ReasonIncomplete: store.KindIncompleteCall,
 	}
@@ -130,7 +131,11 @@ func (h *history) trapRead(e trapfs.Event) {
 	for _, p := range e.Reader.Chain { // without the arguments (rule 1)
 		r.Chain = append(r.Chain, store.Process{PID: p.PID, Name: p.Name, Exe: p.Exe})
 	}
-	h.event(store.Event{At: e.Time, Kind: store.KindTrapRead, Details: store.Details{Traps: []string{string(e.Trap)}, Reader: &r}})
+	kind := store.KindTrapRead
+	if e.Reader.StartedByAgent() {
+		kind = store.KindTrapReadByAgent
+	}
+	h.event(store.Event{At: e.Time, Kind: kind, Details: store.Details{Traps: []string{string(e.Trap)}, Reader: &r}})
 }
 
 func (h *history) missed(n int) {

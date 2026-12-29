@@ -157,6 +157,9 @@ func TestTrapFilesEndToEnd(t *testing.T) {
 	}
 	d := spawn(t, getenv, "daemon: listening", "daemon")
 	wantStatus(t, getenv, "on, readers identified")
+	if n := countKind(t, getenv, store.KindHistoryLost); n != 0 {
+		t.Error("traps enabled before the first start of the daemon: reported as a lost history")
+	}
 
 	checkRead := func(d *leurreProc) {
 		t.Helper()
