@@ -1,7 +1,7 @@
 # DECISIONS.md — Leurre's technical choices
 
 > Version 0.1 — December 18, 2026. Each decision follows the format: context → decision → reasons → rejected alternatives → consequences.
-> A decision changes only through a new entry that explicitly supersedes it. Last entry: D36 (December 26, 2026).
+> A decision changes only through a new entry that explicitly supersedes it. Last entry: D39 (December 30, 2026).
 
 ## Constraints that guide every choice
 
@@ -335,7 +335,7 @@ Any new dependency must be justified in an entry in this file.
 
 ## D25 — Claude Code hook protocol and decisions
 
-*Refined by D39 (which commands count as a write).*
+*Refined by D38 (a daemon that does not answer) and D39 (which commands count as a write).*
 
 **Context.** M3 implements D4 and D20 for Claude Code. The current hooks reference (checked on December 21, 2026, Claude Code 2.1.353; see "Verifications performed") shows that **a hook that fails lets the tool call run**: a timeout, a crash, an exit code other than 0 or 2, or invalid JSON all count as "no opinion". Only `"onFailure": "block"` on the hook entry (Claude Code ≥ 2.1.295) turns a failure into a refusal. It also shows that the set of tools changes between releases (MultiEdit removed, Task renamed Agent, Glob/Grep run as Bash on Linux, new tools such as Monitor, REPL or SendMessage), so a list of fields to inspect would go stale. D4 and D20 stay valid; this entry completes them.
 
@@ -770,13 +770,14 @@ The same holds inside the daemon: if the analysis of a write runs out of time, t
 
 **Decision.** For the anti-tampering check on shell commands:
 - a descriptor duplication (`2>&1`) and a redirection to exactly `/dev/null` are not writes. They are recognized before quotes are removed and must end the word;
-- `git` is not a write when the word right after it is `status`, `log`, `diff`, `show`, `ls-files` or `rev-parse`, and the command holds no `--ou` (`--output` and its abbreviations). Everything else, including `git -C` and `git -c`, stays a write.
+- `git` is not a write when it starts a simple command, the next word as written is `status`, `log`, `diff`, `show`, `ls-files` or `rev-parse`, and the command holds no `--ou` (`--output` and its abbreviations), `GIT_` or `HOME=` (such variables make a read write a file or run a program). Everything else, including `git -C`, `git -c` and a variable or redirection before the subcommand, stays a write;
+- a command with a backslash before a newline is checked both as two lines and as one joined line, and refused if either reading is (this applies to every anti-tampering check).
 
 **Reasons.** False refusals push the user to turn Leurre off (L6). These forms are common and change no file.
 
 **Rejected alternatives.** Parsing the shell to find the target of each write: much larger, and D25 already accepts that the check is a heuristic.
 
-**Consequences.** A git repository whose configuration makes `diff` or `log` run a program could write through it; setting that configuration is outside this check.
+**Consequences.** A git repository whose configuration makes `status`, `diff` or `log` run a program (for example `core.fsmonitor` or `diff.external`) could write through it, as could a `GIT_` variable already set in the agent's environment; setting either is outside this check.
 
 ---
 
