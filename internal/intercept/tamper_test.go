@@ -108,6 +108,25 @@ func TestCheckCommand(t *testing.T) {
 		{"journalctl --user -u leurre", false},
 		{"leurre status", false},
 		{"echo hello > /tmp/out.txt", false},
+		// Read-only git and harmless redirections are not writes.
+		{"git status; cat .claude/settings.json", false},
+		{"git log --oneline && cat .claude/settings.json", false},
+		{"cat ~/.claude/settings.json 2>&1", false},
+		{"cat .claude/settings.json >/dev/null", false},
+		{"cat .claude/settings.json > /dev/null 2>&1; echo ok", false},
+		// What must not slip through with them.
+		{"git checkout .claude/settings.json", true},
+		{"git -C .claude status; git -C .claude checkout settings.json", true},
+		{"git diff --output=.claude/settings.json", true},
+		{"git diff --outp=.claude/settings.json", true},
+		{"git log --format='a;b' --output=.claude/settings.json", true},
+		{"git status; git restore .claude/settings.json", true},
+		{"echo x >&.claude/settings.json", true},
+		{"echo x >/dev/null >.claude/settings.json", true},
+		{"echo x 2>&1>.claude/settings.json", true},
+		{"echo x >&1/../.claude/settings.json", true},
+		{"echo x >/dev/null/../../home/u/.claude/settings.json", true},
+		{"echo x >&1\\\n.claude/settings.json", true},
 		{"", false},
 	}
 	for _, tt := range tests {

@@ -47,6 +47,22 @@ var interpreters = map[string]bool{
 	"python": true, "python3": true, "perl": true, "ruby": true, "node": true,
 }
 
+// gitReadOnly are the git subcommands that change no file, when they come
+// right after "git" (no -C or -c before them) and nothing asks for --output.
+var gitReadOnly = map[string]bool{
+	"status": true, "log": true, "diff": true, "show": true, "ls-files": true, "rev-parse": true,
+}
+
+// harmlessRedirect matches a descriptor duplication (2>&1) or a redirection
+// to /dev/null, followed by the end of the word. It is applied before
+// normalize, so that anything glued to the target keeps it a write.
+var harmlessRedirect = regexp.MustCompile(`[0-9]*(?:>&[0-9]+|>>?[ \t]*/dev/null)([ \t\n;|&)]|$)`)
+
+// redirects reports whether a command may write a file through ">".
+func redirects(cmd string) bool {
+	return strings.Contains(harmlessRedirect.ReplaceAllString(cmd, "$1"), ">")
+}
+
 // normalize removes quotes and backslashes and collapses "//" and "/./",
 // so that 'leu”rre' or ~/.claude//settings.json read as written.
 func normalize(cmd string) string {
@@ -174,6 +190,9 @@ func CheckCommand(cmd string, cfg TamperConfig) bool {
 			switch {
 			case stopVerbs[name], name == "systemctl":
 				stopping = true
+			case name == "git" && i+1 < len(seg) && gitReadOnly[seg[i+1]] && !strings.Contains(norm, "--ou"):
+				// Reads only. "--ou" covers --output and its abbreviations,
+				// anywhere: a quoted ";" can move it to another segment.
 			case destroyVerbs[name]:
 				destroys = true
 			case interpreters[name]:
@@ -207,7 +226,7 @@ func CheckCommand(cmd string, cfg TamperConfig) bool {
 	if strings.Contains(lower, "leurre.sock") || mentionsRuntimeDir(norm, lower, cfg) {
 		return true
 	}
-	writes := destroys || sedInPlace || strings.Contains(norm, ">") || interp
+	writes := destroys || sedInPlace || redirects(cmd) || interp
 	if !writes && !stopping {
 		return false
 	}
