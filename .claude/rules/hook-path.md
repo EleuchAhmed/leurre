@@ -15,12 +15,13 @@ paths:
 - one dial, one request, one response, with a deadline derived from the remaining budget;
 - add a benchmark or timing test whenever the hook path changes.
 
-**Fail behavior if the daemon does not answer in time (D4)**
+**Fail behavior (D4, refined by D38)**
 
-| Tool class | Decision |
-|---|---|
-| shell, web requests, MCP calls (anything able to send data out) | **deny** (fail-closed) |
-| local file read / edit | **allow** (fail-open) |
+| Daemon | Reads and other local tools | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Shell, web, MCP, unknown tools |
+|---|---|---|---|
+| Not running | allow, with a warning | allow, with a warning | **deny** |
+| Runs, no answer in time or connection fails | allow, with a warning | **deny**, "retry" | **deny** |
+| Answers "busy" | **deny** | **deny** | **deny** |
 
 Always print a clear message for the agent and the user, including the command to deliberately disable Leurre.
 

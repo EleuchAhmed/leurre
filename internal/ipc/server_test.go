@@ -395,7 +395,8 @@ func TestServerBadInput(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := testPaths(t)
-			startServer(t, p, &Server{ReadTimeout: 300 * time.Millisecond})
+			// Long enough to read an oversized line under the race detector.
+			startServer(t, p, &Server{ReadTimeout: 3 * time.Second})
 			got := rawExchange(t, p.Socket, []byte(tt.payload))
 			if len(got) != len(tt.want) {
 				t.Fatalf("got %d responses %+v, want %d", len(got), got, len(tt.want))

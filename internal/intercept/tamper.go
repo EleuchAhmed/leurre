@@ -47,6 +47,42 @@ var interpreters = map[string]bool{
 	"python": true, "python3": true, "perl": true, "ruby": true, "node": true,
 }
 
+// gitRead matches a simple command that starts with git and one of the
+// subcommands that change no file, written out: no -C, -c, redirection or
+// variable before it.
+var gitRead = regexp.MustCompile(`^[ \t]*(?:[^ \t]*/)?git[ \t]+(?:status|log|diff|show|ls-files|rev-parse)(?:[ \t>]|$)`)
+
+// plainCommand matches a command whose words are what they look like: no
+// expansion, glob, backslash, comment or redirection.
+var plainCommand = regexp.MustCompile("^[A-Za-z0-9 \t\n_./~^:,@%+=;&|()'\"-]*$")
+
+// gitWrites reports whether a command may write through git. Only a plain
+// command is trusted, harmless redirections apart. A GIT_ or HOME variable can
+// make a read write a file or run a program, and "--ou" covers --output and its
+// abbreviations.
+func gitWrites(cmd, norm string) bool {
+	risky := !plainCommand.MatchString(harmlessRedirect.ReplaceAllString(cmd, "$1")) ||
+		strings.Contains(norm, "--ou") || strings.Contains(norm, "GIT_") || strings.Contains(norm, "HOME=")
+	parts := strings.FieldsFunc(norm, func(r rune) bool { return strings.ContainsRune(";|&()`\n{}", r) })
+	isGit := func(t string) bool { return filepath.Base(t) == "git" }
+	for _, p := range parts {
+		if slices.ContainsFunc(commandTokens(p), isGit) && (risky || !gitRead.MatchString(p)) {
+			return true
+		}
+	}
+	return false
+}
+
+// harmlessRedirect matches a descriptor duplication (2>&1) or a redirection
+// to /dev/null, followed by the end of the word. It is applied before
+// normalize, so that anything glued to the target keeps it a write.
+var harmlessRedirect = regexp.MustCompile(`[0-9]*(?:>&[0-9]+|>>?[ \t]*/dev/null)([ \t\n;|&)]|$)`)
+
+// redirects reports whether a command may write a file through ">".
+func redirects(cmd string) bool {
+	return strings.Contains(harmlessRedirect.ReplaceAllString(cmd, "$1"), ">")
+}
+
 // normalize removes quotes and backslashes and collapses "//" and "/./",
 // so that 'leu”rre' or ~/.claude//settings.json read as written.
 func normalize(cmd string) string {
@@ -162,18 +198,34 @@ func stopsDaemon(seg []string, cfg TamperConfig, rawSeg string) bool {
 // daemon or its service, destroys or rewrites one of its files, writes a
 // Claude Code settings file (which could drop the hook), runs Leurre's hook
 // itself (a trap oracle, A9), or names its socket.
+//
+// A backslash before a newline continues the line, unless it is itself escaped
+// or in a comment. Telling which needs a shell parser, so both readings are
+// checked.
 func CheckCommand(cmd string, cfg TamperConfig) bool {
+	if checkReading(cmd, cfg) {
+		return true
+	}
+	joined := strings.ReplaceAll(cmd, "\\\n", "")
+	return joined != cmd && checkReading(joined, cfg)
+}
+
+// checkReading is CheckCommand for one reading of the command's lines.
+func checkReading(cmd string, cfg TamperConfig) bool {
 	norm := normalize(cmd)
 	lower := strings.ToLower(norm)
 	segs := segments(norm)
 
 	var destroys, sedInPlace, interp, stopping bool
+	writingGit := gitWrites(cmd, norm)
 	for _, seg := range segs {
 		for i, t := range seg {
 			name := filepath.Base(t)
 			switch {
 			case stopVerbs[name], name == "systemctl":
 				stopping = true
+			case name == "git" && !writingGit:
+				// Reads only (D39).
 			case destroyVerbs[name]:
 				destroys = true
 			case interpreters[name]:
@@ -207,7 +259,7 @@ func CheckCommand(cmd string, cfg TamperConfig) bool {
 	if strings.Contains(lower, "leurre.sock") || mentionsRuntimeDir(norm, lower, cfg) {
 		return true
 	}
-	writes := destroys || sedInPlace || strings.Contains(norm, ">") || interp
+	writes := destroys || sedInPlace || redirects(cmd) || interp
 	if !writes && !stopping {
 		return false
 	}

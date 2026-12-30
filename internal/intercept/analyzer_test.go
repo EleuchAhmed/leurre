@@ -50,7 +50,7 @@ func newAnalyzer(t *testing.T) (*Analyzer, *syncBuffer) {
 	}
 	buf := &syncBuffer{}
 	logger := slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	return &Analyzer{Traps: set, Tamper: testTamper, Logger: logger}, buf
+	return &Analyzer{Traps: set, Tamper: testTamper, Logger: logger, Timeout: timeScale * checkTimeout}, buf
 }
 
 func preReq(tool string, complete bool, fields ...ipc.CheckField) *ipc.CheckRequest {
