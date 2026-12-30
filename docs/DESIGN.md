@@ -1,6 +1,6 @@
 # DESIGN.md — Design of Leurre (code name)
 
-> Version 0.4 — December 29, 2026. Incorporates three audits (product, technical, in-depth).
+> Version 0.5 — December 30, 2026. Incorporates three audits (product, technical, in-depth).
 > This is the target design. What does not exist yet is listed in "Not built yet" (§9).
 > Reference design document. Technical choices: `DECISIONS.md`. Threat model: `THREAT_MODEL.md`. Working rules for coding agents: `../CLAUDE.md`.
 
@@ -141,7 +141,7 @@ Details in `THREAT_MODEL.md`. Summary:
 All choices are justified in **`DECISIONS.md`**. Summary:
 - **Go** (≥ 1.25, `CGO_ENABLED=0`), a single binary with subcommands (`scan`, `verify`, `install`, `uninstall`, `status`, `history`, `traps`, `guard`, `daemon`, `hook`; `drill` in v1).
 - User daemon (`systemd --user`, `launchd`), `0600` Unix socket with client identity verification, versioned JSON. **No local HTTP server.**
-- Hook: 200 ms budget; if the daemon does not respond, **deny** for shell, web and MCP, **allow** for local reads and edits.
+- Hook: 200 ms budget. If the daemon is not running, **deny** for shell, web and MCP, **allow** for local reads and edits. If it runs but does not answer in time, edits are **denied** too; if it answers "busy", everything is (D38).
 - Trap values never stored in plaintext: **HMAC fingerprints of 12-character windows**, input normalized (base64, hexadecimal, URL, reversed) before comparison.
 - FUSE (`go-fuse` v2) **mounted directly on decoy directories**, without symlinks.
 - **Hardened mode** (one admin step): hooks in the system's managed settings, daemon under a dedicated user → a manipulated agent can no longer disable Leurre.

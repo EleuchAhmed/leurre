@@ -1,6 +1,6 @@
 # ROADMAP_V0.md: v0 build plan
 
-> Version 0.2 (December 29, 2026). This is a **plan**: every milestone below is a goal until its boxes are ticked.
+> Version 0.3 (December 30, 2026). This is a **plan**: every milestone below is a goal until its boxes are ticked.
 > **State: M0 to M13 done.** What is left out of v0 is in DESIGN §9. Audit results are at the end of this file.
 > Scope: `CLAUDE.md` "Current phase". Design: `DESIGN.md`. Choices: `DECISIONS.md`. Threats: `THREAT_MODEL.md`.
 
@@ -173,6 +173,20 @@ Acceptance: §7 "Hook removed from the settings file" (L1) raises an alert (`Tes
 - [x] Critical false-alert rate measured and published (`lab/README.md`), on calls written for the lab: a measurement on real use is still missing
 
 ---
+
+## Audit of December 30, 2026
+
+Checked on branch `fix/hook-false-blocks` (WSL2):
+
+- **Passing**: `scripts/check.sh`; the lab, 25 of 25 scenarios; `scripts/test-hardened.sh`, 0 failures; the 18 fuzz targets, 15 s each.
+- **Real installation** (standard mode): the daemon runs, the trap files are served, and the hook refused commands of a real Claude Code session. Warnings shown by `leurre status`: no system keyring (key in a file), no desktop notifications.
+- **Seen there**: a command that only writes source code or tests is refused when its text pairs a write with a Claude Code settings path (D25). The lab's false-alert sample does not measure this.
+- **Not checked**: the steps of `leurre install` and `uninstall` on this PC, Codex on a real installation, and CI on this branch (not pushed).
+
+Fixed after the audit:
+
+- **Git exemption too wide (D39)**: it let through commands refused before, which could write a settings file or one of Leurre's files (a `GIT_` or `HOME` variable, a redirection or variable in place of the subcommand, `--output` split over two lines). `git` is now exempt only when written out at the start of a simple command (`TestCheckCommand`).
+- **Out-of-date documents**: the daemon-failure rules of D38 in DESIGN and the hook rule file, and the last decision number.
 
 ## Audit of December 29, 2026
 
