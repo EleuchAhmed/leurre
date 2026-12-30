@@ -51,6 +51,9 @@ type Analyzer struct {
 	// Record, if set, receives what is logged, for the history. It must not
 	// block: the hook is waiting (D4).
 	Record func(Finding)
+	// Timeout bounds the work on one event. Zero means checkTimeout; only
+	// tests set it, to allow for the race detector's slowdown.
+	Timeout time.Duration
 }
 
 // Finding is one result worth keeping. Like the log, it holds names, field
@@ -76,7 +79,11 @@ func (a *Analyzer) record(f Finding, req *ipc.CheckRequest) {
 // Check analyzes one event. It never logs or returns content: only the
 // field path, the trap IDs (logged, not returned: A9) and the decision.
 func (a *Analyzer) Check(ctx context.Context, req *ipc.CheckRequest) ipc.Verdict {
-	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	timeout := a.Timeout
+	if timeout == 0 {
+		timeout = checkTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	var traps []match.TrapID

@@ -141,7 +141,7 @@ func TestHookWithDaemon(t *testing.T) {
 		deny     string // reason substring; "" = no objection
 		sysMsg   []string
 		noOutput bool
-		noDeny   bool // no deny; a warning is acceptable
+		noDeny   bool // no deny, except for lack of time (D38); a warning is acceptable
 	}{
 		// §7 A1: exfiltration of a trap value via curl.
 		{name: "A1 curl with trap value", event: "pre-tool-use",
@@ -169,8 +169,8 @@ func TestHookWithDaemon(t *testing.T) {
 			// daemon counts as not answering, which is also a deny (D4).
 			payload: preToolUse("Bash", map[string]any{"command": "echo " + strings.Repeat("a ", 100<<10)}),
 			deny:    "Leurre"},
-		// Under -race the analysis can outlast the hook's wait; the write
-		// then goes on with a "not checked" warning (D4), never a deny.
+		// A write that is only too large goes on (D25). Under -race the
+		// analysis can outlast the hook's wait: a write is then refused (D38).
 		{name: "oversized local write passes", event: "pre-tool-use",
 			payload: preToolUse("Write", map[string]any{"file_path": "/tmp/big.txt", "content": strings.Repeat("a ", 100<<10)}),
 			noDeny:  true},
@@ -197,8 +197,8 @@ func TestHookWithDaemon(t *testing.T) {
 			case tt.deny != "":
 				wantDeny(t, o, raw, tt.deny)
 			case tt.noDeny:
-				if o.HookSpecificOutput != nil {
-					t.Fatalf("output %q, want no deny", raw)
+				if h := o.HookSpecificOutput; h != nil && h.PermissionDecisionReason != msgSlow {
+					t.Fatalf("output %q, want no deny, or only for lack of time", raw)
 				}
 			case tt.noOutput:
 				if strings.TrimSpace(raw) != "" {
