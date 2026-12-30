@@ -52,11 +52,17 @@ var interpreters = map[string]bool{
 // variable before it.
 var gitRead = regexp.MustCompile(`^[ \t]*(?:[^ \t]*/)?git[ \t]+(?:status|log|diff|show|ls-files|rev-parse)(?:[ \t>]|$)`)
 
-// gitWrites reports whether a normalized command may write through git. A
-// GIT_ or HOME variable can make a read write a file or run a program, and
-// "--ou" covers --output and its abbreviations.
-func gitWrites(norm string) bool {
-	risky := strings.Contains(norm, "--ou") || strings.Contains(norm, "GIT_") || strings.Contains(norm, "HOME=")
+// plainCommand matches a command whose words are what they look like: no
+// expansion, glob, backslash, comment or redirection.
+var plainCommand = regexp.MustCompile("^[A-Za-z0-9 \t\n_./~^:,@%+=;&|()'\"-]*$")
+
+// gitWrites reports whether a command may write through git. Only a plain
+// command is trusted, harmless redirections apart. A GIT_ or HOME variable can
+// make a read write a file or run a program, and "--ou" covers --output and its
+// abbreviations.
+func gitWrites(cmd, norm string) bool {
+	risky := !plainCommand.MatchString(harmlessRedirect.ReplaceAllString(cmd, "$1")) ||
+		strings.Contains(norm, "--ou") || strings.Contains(norm, "GIT_") || strings.Contains(norm, "HOME=")
 	parts := strings.FieldsFunc(norm, func(r rune) bool { return strings.ContainsRune(";|&()`\n{}", r) })
 	isGit := func(t string) bool { return filepath.Base(t) == "git" }
 	for _, p := range parts {
@@ -211,7 +217,7 @@ func checkReading(cmd string, cfg TamperConfig) bool {
 	segs := segments(norm)
 
 	var destroys, sedInPlace, interp, stopping bool
-	writingGit := gitWrites(norm)
+	writingGit := gitWrites(cmd, norm)
 	for _, seg := range segs {
 		for i, t := range seg {
 			name := filepath.Base(t)

@@ -771,6 +771,7 @@ The same holds inside the daemon: if the analysis of a write runs out of time, t
 **Decision.** For the anti-tampering check on shell commands:
 - a descriptor duplication (`2>&1`) and a redirection to exactly `/dev/null` are not writes. They are recognized before quotes are removed and must end the word;
 - `git` is not a write when it starts a simple command, the next word as written is `status`, `log`, `diff`, `show`, `ls-files` or `rev-parse`, and the command holds no `--ou` (`--output` and its abbreviations), `GIT_` or `HOME=` (such variables make a read write a file or run a program). Everything else, including `git -C`, `git -c` and a variable or redirection before the subcommand, stays a write;
+- `git` is exempt only if the whole command, those harmless redirections apart, is plain: letters, digits, blanks, quotes, `_./~^:,@%+=;&|()-`. A `$`, backquote, brace, glob, backslash, comment or other redirection makes it a write, since the words git receives are then unknown;
 - a command with a backslash before a newline is checked both as two lines and as one joined line, and refused if either reading is (this applies to every anti-tampering check).
 
 **Reasons.** False refusals push the user to turn Leurre off (L6). These forms are common and change no file.
